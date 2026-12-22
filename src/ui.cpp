@@ -2,7 +2,7 @@
 #include "shaders.h"
 #include <cstring>
 #include <thread>
-float UW = 1920; Mouse g_mouse;
+float UW = 1920; Mouse g_mouse; std::string g_typed; static const char* s_field = nullptr; static bool s_seen = false; // the field that is being typed in, and whether it was on screen this frame
 namespace {
 struct V { float p[4], c[4], x[4]; };
 struct Glyph { float u0, v0, u1, v1, w, h, ox, oy, adv; };
@@ -30,7 +30,7 @@ void uiInit() {
     pUi.build("ui", VS_UI, FS_UI); buildFont(); texMap = makeTex(MAP_PX, MAP_PX, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, nullptr, GL_LINEAR, GL_CLAMP_TO_EDGE); bindTex(9, GL_TEXTURE_2D, texFont); bindTex(11, GL_TEXTURE_2D, texMap);
     glGenVertexArrays(1, &vao); glBindVertexArray(vao); glGenBuffers(1, &vbo); glBindBuffer(GL_ARRAY_BUFFER, vbo); for (GLuint k = 0; k < 3; k++) { glEnableVertexAttribArray(k); glVertexAttribPointer(k, 4, GL_FLOAT, GL_FALSE, sizeof(V), (void*)(size_t(k) * 16)); }
 }
-void uiBegin(int w, int h) { vw = w; vh = h; UW = 1080.f * w / h; vs.clear(); }
+void uiBegin(int w, int h) { vw = w; vh = h; UW = 1080.f * w / h; vs.clear(); if (!s_seen) s_field = nullptr; s_seen = false; }
 void uiFlush() {
     if (vs.empty()) return; glDisable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE); glViewport(0, 0, vw, vh); pUi.use(); pUi.set("uView", vec2{UW, 1080}); glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(vs.size() * sizeof(V)), vs.data(), GL_STREAM_DRAW); glDrawArrays(GL_TRIANGLES, 0, GLsizei(vs.size())); glDisable(GL_BLEND); vs.clear();
 }
@@ -50,6 +50,14 @@ bool button(const std::string& l, float x, float y, float w, float h, bool en, b
     bool ho = en && hover(x, y, w, h); static float lx = -1, ly = -1; if (ho && (lx != x || ly != y)) lx = x, ly = y, sfx(S_CLICK, .25f, 1.5f);
     vec4 b = primary ? vec4{.70f, .44f, .13f, 1} : vec4{.15f, .185f, .22f, 1}; if (ho) b = primary ? vec4{.88f, .58f, .20f, 1} : vec4{.22f, .29f, .33f, 1}; if (!en) b = {.10f, .115f, .135f, 1};
     box(x, y, w, h, b, 9); text(l, x + w / 2, y + (h - size) / 2 - size * .06f, size, en ? vec4{.97f, .95f, .89f, 1} : vec4{.45f, .47f, .50f, 1}, CENTER, BODY, false); bool cl = ho && g_mouse.pressed; if (cl) sfx(S_CLICK, .6f), g_mouse.pressed = false; return cl;
+}
+bool typing() { return s_field != nullptr; }
+void stopTyping() { s_field = nullptr; g_typed.clear(); }
+bool field(const char* id, float x, float y, float w, std::string& s, size_t most, const char* empty) {
+    const bool ho = hover(x, y, w, 54); if (g_mouse.pressed) { if (ho) s_field = id, g_mouse.pressed = false, g_typed.clear(); else if (s_field == id) s_field = nullptr; } const bool on = s_field == id; bool enter = false;
+    if (on) { s_seen = true; for (char c : g_typed) if (c == 8) { if (!s.empty()) s.pop_back(); } else if (c == 13) enter = true; else if (c >= 32 && c < 127 && s.size() < most) s += c; g_typed.clear(); }
+    box(x, y, w, 54, {.035f, .042f, .055f, 1}, 10); frame(x, y, w, 54, on ? vec4{.95f, .74f, .34f, 1} : ho ? vec4{.40f, .46f, .50f, 1} : vec4{.20f, .24f, .28f, 1}, 10); text(s.empty() && !on ? empty : s, x + 18, y + 13, 25, s.empty() && !on ? vec4{.45f, .48f, .52f, 1} : vec4{.96f, .95f, .91f, 1}, LEFT, BODY, false);
+    if (on && (GetTickCount64() / 500) % 2 == 0) box(x + 20 + textW(s, 25), y + 13, 2.5f, 28, {.95f, .74f, .34f, 1}, 1); return enter;
 }
 bool slider(const char* l, float x, float y, float w, float& v, float lo, float hi, const std::string& sh) {
     text(l, x, y, 24, {.86f, .87f, .86f, 1}, LEFT, BODY, false); text(sh, x + w, y, 24, {.95f, .76f, .38f, 1}, RIGHT, BODY, false); float yy = y + 40, t = (v - lo) / (hi - lo); box(x, yy, w, 8, {.12f, .14f, .17f, 1}, 4); box(x, yy, std::max(8.f, w * t), 8, {.70f, .44f, .13f, 1}, 4); box(x + w * t - 11, yy - 7, 22, 22, {.95f, .88f, .74f, 1}, 11);

@@ -1,0 +1,15 @@
+me Ann 0
+hostworld new
+hour 21
+until players >= 2 25
+# one in bed is not enough
+until nap <= 0 1
+wait 3
+expect day = 1
+wait 2
+sleepnow
+until day >= 2 5
+until hour >= 6.4 3
+expect hour < 8
+expect nap = 0
+until players <= 1 30

@@ -1,0 +1,14 @@
+me Bob 1
+joinfirst
+until hour >= 21 5
+sleepnow
+until nap > 0 2
+wait 2
+expect day = 1
+until day >= 2 15
+until hour <= 8 3
+expect hour > 6.3
+wait 1
+expect nap = 0
+print hp day hour gap
+leave

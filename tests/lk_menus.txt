@@ -1,0 +1,35 @@
+shot 1_title
+click 300 464
+shot 2_empty
+click 600 830
+click 800 305
+type Moonlit Farm
+click 1100 500
+shot 3_create
+click 700 860
+rest 1
+expect role = 1
+expect worlds = 1
+panel 4
+shot 4_open_menu
+leave
+click 300 548
+click 600 830
+click 700 860
+expect role = 0
+expect worlds = 2
+coins 1234
+leave
+rest .1
+shot 5_title
+click 300 548
+shot 6_list
+click 1265 374
+shot 7_change
+click 870 860
+shot 8_delete
+click 720 836
+expect worlds = 1
+panel 21
+rest .5
+shot 9_join

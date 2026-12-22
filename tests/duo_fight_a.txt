@@ -1,0 +1,20 @@
+me Ann 0
+hostworld new
+god 3
+until players >= 2 25
+give food 0 6
+arena 0
+wait 1
+boss 0
+wait .5
+print bossHp
+coins 4321
+fight 30
+print bossHp hp players
+expect bossOn = 0
+expect bosses = 1
+expect deaths = 1
+until players <= 1 30
+expect hp > 0
+expect bag >= 6
+trouble

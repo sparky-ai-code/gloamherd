@@ -1,0 +1,18 @@
+me Ann 0
+hostworld new
+until players >= 2 25
+coins 640
+until players <= 1 25
+expect bag = 4
+leave
+expect role = 0
+hostworld load
+expect coins >= 640
+until players >= 2 25
+coins 641
+# the line goes dead without a goodbye and the same player comes straight back
+rest 5
+expect players = 2
+coins 642
+rest 3
+leave

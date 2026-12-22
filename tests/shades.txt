@@ -1,0 +1,27 @@
+# Shades: they leave you alone for a while, notice before they come, and are slower than a walk
+new
+set grass 0
+god 4
+hour 10
+tp -390 60 0 0
+wait 20
+expect foes == 0
+visit
+wait 1.5
+expect foes == 1
+print foes hp
+wait 30
+print foes hp
+# walking away works
+new
+hour 10
+tp -390 60 0 0
+foe 2
+wait 2.5
+expect hp == 100
+lookat -390 -300 0
+hold fwd
+wait 7
+hold -fwd
+print foes hp dist x z
+expect hp >= 95

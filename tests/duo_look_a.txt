@@ -1,0 +1,22 @@
+me Ann 0
+hostworld new
+hour 15
+until players >= 2 25
+tp 0 -8 180 -4
+rest .9
+facefriend
+rest .3
+facefriend
+shot 1_run
+rest .7
+facefriend
+shot 2_friend
+panel 6
+rest .1
+shot 3_map
+panel 0
+panel 2
+shot 4_menu
+panel 0
+coins 777
+until players <= 1 20

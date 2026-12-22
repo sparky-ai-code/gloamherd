@@ -1,0 +1,13 @@
+me Ann 0
+hostworld new
+coins 90000
+parts 60
+stock 60
+set grass 0
+rest 32
+print players coins pens gardens machines hp day
+rest 9
+expect players = 1
+save
+load
+expect hp > 0

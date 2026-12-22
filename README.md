@@ -19,6 +19,15 @@ It needs Windows 10 or 11 and a graphics chip with OpenGL 4.3.
 | 1 to 4, 6 and 7 | Bag slots. 5 is the sparks |
 | B, M | Creature book, map |
 
+
+## Worlds and playing together
+
+Keep as many worlds as you like. When you create one, choose **Just me** or **Friends can join**.
+
+While you play a world that friends can join, it shows up by itself under **Join a friend** in every copy of the game on the same network, and one click gets them in. Up to eight can play. Coins, pens, creatures, machines and the map belong to everybody; each player has a bag of their own, and gets it back on the next visit. The night passes once everybody is in bed. Windows may ask once whether the game may use your network; allow it on private networks, or friends will not find you.
+
+![Another player at the ranch](pictures/playing_together.jpg)
+
 ## What is in it
 
 - 30 creatures with their own food, behaviour and gift. Twelve of them only exist by combining two others.

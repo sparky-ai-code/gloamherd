@@ -1,0 +1,13 @@
+me Ann 0
+hostworld new
+until players >= 2 25
+until mats >= 1 40
+until shed0 >= 1 40
+stock 60
+coins 90000
+until crafted >= 1 40
+parts 60
+coins 90001
+until machines >= 1 30
+until players <= 1 30
+print shed0 parts0 crafted machines

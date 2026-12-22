@@ -1,0 +1,5 @@
+me Ann 0
+hostworld new
+set grass 0
+rest 34
+expect players >= 1

@@ -25,6 +25,9 @@ expect z < -14
 hour 22
 tp -170 -110
 wait 7
+expect foes == 0
+visit
+wait 7
 expect foes >= 1
 print foes hp
 chest 0

@@ -1,0 +1,17 @@
+me Ann 0
+hostworld new
+coins 3000
+until players >= 2 25
+expect players = 2
+# the guest builds a pen with the shared coins
+until pens >= 1 20
+expect coins < 3000
+until gardens >= 1 20
+until sold >= 1 20
+until treasure >= 1 20
+until fields >= 1 20
+coins 7777
+until players <= 1 30
+print coins pens gardens sold treasure satchel
+save
+wait 1

@@ -149,4 +149,4 @@ inline std::vector<vec2> profile(const std::vector<vec2>& k, int n) { // Catmull
     }
     return o;
 }
-void farLing(int s); void farProps(); void farFoods(); void machineModels(); // models2.cpp
+void farLing(int s); void farProps(); void farFoods(); void machineModels(); void rancher(); // models2.cpp

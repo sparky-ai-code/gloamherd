@@ -1,0 +1,30 @@
+me Bob 6
+joinfirst
+until coins = 640 5
+expect bag = 4
+chest 0
+rest .3
+e
+hold suck
+until rubies >= 1 5
+rest 1
+hold -suck
+rest .5
+print bag rubies
+leave
+expect role = 0
+rest 3
+joinfirst
+until coins = 641 10
+print bag rubies
+expect rubies >= 1
+drop
+rest .5
+joinfirst
+until players >= 2 3
+until coins = 642 10
+expect rubies >= 1
+# the owner closes the world: back to the title, nothing hangs
+until role = 0 20
+trouble
+expect panel = 21

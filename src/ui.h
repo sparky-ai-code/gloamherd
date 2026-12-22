@@ -19,6 +19,10 @@ void tri(vec2 a, vec2 b, vec2 c, vec4 col);
 bool button(const std::string& label, float x, float y, float w, float h, bool enabled = true, bool primary = false, float size = 24);
 bool hover(float x, float y, float w, float h);
 bool slider(const char* label, float x, float y, float w, float& v, float lo, float hi, const std::string& shown);
+extern std::string g_typed; // letters since the last frame, 8 for backspace
+bool typing(); // a text field has the keyboard
+void stopTyping();
+bool field(const char* id, float x, float y, float w, std::string& s, size_t most, const char* empty); // true when Enter was pressed in it
 void updateMapTexture(Game& g);
 // Returns true when the player asked to quit the program.
 bool drawHud(Game& g, int w, int h);

@@ -12,3 +12,5 @@ tests/usersave.txt
 # old helpers
 tools/view.sh
 tools/window_test.py
+tests/adopt.txt
+worlds/

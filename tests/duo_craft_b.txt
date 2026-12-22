@@ -1,0 +1,16 @@
+me Bob 5
+joinfirst
+gather 0
+until satchel >= 1 5
+tp 0 0
+until satchel = 0 5
+until shed0 >= 1 5
+until coins = 90000 20
+expect shed0 = 60
+craft 0 1
+until crafted >= 1 5
+until coins = 90001 20
+assemble 1
+until machines >= 1 5
+print parts0 shed0
+leave

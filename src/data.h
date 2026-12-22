@@ -133,30 +133,30 @@ struct BiomeDef {
     vec3 grassA, grassB, ground, rock;      // blade root, blade tip, soil, cliff
     vec3 skyTint, fogTint; float light, fog; // mood
     float grass;                             // blade density
-    vec3 foe; int foesDay, foesNight; bool foeRanged; float foeDmg, foeHp;
+    vec3 foe; int foesDay, foesNight; /* how many come at once */ bool foeRanged; float foeDmg, foeHp;
     const char* danger;
 };
 inline const BiomeDef BI[BIOMES] = {
     {"Mossmere Meadow", "Home of the Dewling and the Rosling", 0, -40, {.030f, .070f, .028f}, {.17f, .27f, .07f}, {.09f, .12f, .045f}, {.21f, .20f, .19f},
-     {1, 1, 1}, {1, 1, 1}, 1.f, 1.f, 1.f, {.10f, .22f, .12f}, 0, 3, false, 10, 30, "Shades roam after dark"},
+     {1, 1, 1}, {1, 1, 1}, 1.f, 1.f, 1.f, {.10f, .22f, .12f}, 0, 2, false, 8, 28, "Shades roam after dark"},
     {"Saltglass Shore", "Home of the Conchling", 0, 440, {.10f, .11f, .05f}, {.31f, .32f, .15f}, {.27f, .205f, .135f}, {.22f, .19f, .17f},
-     {1, 1, .98f}, {1.02f, 1, .95f}, 1.02f, .8f, .06f, {.12f, .30f, .34f}, 1, 3, false, 12, 36, "Mind the urchins and the riptide"},
+     {1, 1, .98f}, {1.02f, 1, .95f}, 1.02f, .8f, .06f, {.12f, .30f, .34f}, 1, 2, false, 10, 32, "Mind the urchins and the riptide"},
     {"Violet Reach", "Home of the Amethling", -460, -30, {.055f, .020f, .100f}, {.30f, .13f, .42f}, {.105f, .055f, .145f}, {.19f, .14f, .25f},
-     {.86f, .62f, 1.12f}, {.92f, .62f, 1.15f}, .80f, 1.7f, 1.f, {.38f, .10f, .50f}, 2, 4, false, 15, 48, "Toxic vents and poison pools"},
+     {.86f, .62f, 1.12f}, {.92f, .62f, 1.15f}, .80f, 1.7f, 1.f, {.38f, .10f, .50f}, 1, 2, false, 12, 40, "Toxic vents and poison pools"},
     {"Cinder Steps", "Home of the Embling", 460, -50, {.085f, .022f, .010f}, {.33f, .095f, .030f}, {.155f, .060f, .032f}, {.25f, .095f, .055f},
-     {1.18f, .76f, .62f}, {1.25f, .66f, .42f}, .84f, 1.6f, .75f, {.55f, .12f, .03f}, 2, 4, true, 16, 60, "Lava burns fast"},
+     {1.18f, .76f, .62f}, {1.25f, .66f, .42f}, .84f, 1.6f, .75f, {.55f, .12f, .03f}, 1, 2, true, 12, 46, "Lava burns fast"},
     {"The Hollow", "Home of the Mothling", -330, -450, {.008f, .028f, .038f}, {.030f, .135f, .145f}, {.030f, .036f, .055f}, {.085f, .085f, .125f},
-     {.26f, .30f, .56f}, {.16f, .22f, .38f}, .17f, 2.2f, 1.f, {.03f, .03f, .06f}, 4, 6, false, 20, 74, "Stay near the light or the gloom will eat you"},
+     {.26f, .30f, .56f}, {.16f, .22f, .38f}, .17f, 2.2f, 1.f, {.03f, .03f, .06f}, 2, 3, false, 16, 56, "Stay near the light or the gloom will eat you"},
     {"Highfell", "Home of the Nimbling", 330, -450, {.045f, .068f, .038f}, {.24f, .29f, .13f}, {.13f, .14f, .09f}, {.27f, .28f, .31f},
-     {.88f, .93f, 1.04f}, {.92f, .97f, 1.08f}, .94f, 1.5f, 1.f, {.20f, .24f, .38f}, 1, 3, true, 18, 66, "Lightning hits where the ground glows"},
+     {.88f, .93f, 1.04f}, {.92f, .97f, 1.08f}, .94f, 1.5f, 1.f, {.20f, .24f, .38f}, 1, 2, true, 13, 50, "Lightning hits where the ground glows"},
     {"Frostmere", "Home of the Snowling and the Pengling", 0, -800, {.17f, .23f, .28f}, {.52f, .64f, .74f}, {.50f, .59f, .70f}, {.25f, .30f, .38f},
-     {.82f, .95f, 1.16f}, {.96f, 1.06f, 1.20f}, .98f, 1.6f, .10f, {.38f, .58f, .86f}, 2, 5, true, 21, 82, "Stay by the fires or the cold gets you"},
+     {.82f, .95f, 1.16f}, {.96f, 1.06f, 1.20f}, .98f, 1.6f, .10f, {.38f, .58f, .86f}, 1, 2, true, 15, 60, "Stay by the fires or the cold gets you"},
     {"Sunscar Dunes", "Home of the Cactling and the Scarabling", 600, 380, {.17f, .12f, .05f}, {.46f, .35f, .14f}, {.42f, .262f, .112f}, {.38f, .20f, .105f},
-     {1.05f, .93f, .80f}, {1.26f, 1.f, .70f}, 1.10f, 1.1f, .06f, {.62f, .40f, .10f}, 2, 4, false, 18, 70, "Quicksand swallows whoever stands still"},
+     {1.05f, .93f, .80f}, {1.26f, 1.f, .70f}, 1.10f, 1.1f, .06f, {.62f, .40f, .10f}, 1, 2, false, 14, 54, "Quicksand swallows whoever stands still"},
     {"Petalwind Vale", "Home of the Petalling and the Buzzling", -600, 400, {.050f, .095f, .040f}, {.31f, .39f, .15f}, {.19f, .155f, .095f}, {.36f, .28f, .29f},
-     {1.05f, .92f, 1.01f}, {1.20f, .92f, 1.02f}, 1.04f, .9f, 1.f, {.66f, .20f, .36f}, 1, 3, false, 13, 42, "Pretty, but the brambles bite"},
+     {1.05f, .92f, 1.01f}, {1.20f, .92f, 1.02f}, 1.04f, .9f, 1.f, {.66f, .20f, .36f}, 1, 2, false, 11, 36, "Pretty, but the brambles bite"},
     {"Lanternfen", "Home of the Croakling and the Bogling", -820, -260, {.020f, .044f, .012f}, {.155f, .205f, .045f}, {.060f, .062f, .030f}, {.125f, .135f, .10f},
-     {.72f, .90f, .64f}, {.66f, .86f, .56f}, .60f, 2.2f, 1.f, {.20f, .30f, .08f}, 2, 5, false, 17, 58, "Marsh gas bubbles up. Hold your breath"},
+     {.72f, .90f, .64f}, {.66f, .86f, .56f}, .60f, 2.2f, 1.f, {.20f, .30f, .08f}, 1, 3, false, 13, 46, "Marsh gas bubbles up. Hold your breath"},
 };
 enum Attack { A_SLAM = 1, A_VOLLEY = 2, A_RING = 4, A_CHARGE = 8, A_SUMMON = 16, A_STRIKE = 32 };
 struct BossDef { const char *name, *perk; float hp; vec3 col, dark; float size, dmg; int attacks, coins; };

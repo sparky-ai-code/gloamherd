@@ -1,4 +1,5 @@
 #include "util.h"
+#include "net.h"
 // Everything the creatures do: moods, one behaviour per species, combining and training.
 static World& W = g_world;
 static Rng R(4417);
@@ -10,6 +11,7 @@ float Game::gift(int sp) const { return GIFT[sp].val[level[sp]]; }
 int Game::owned(int sp) const { int n = 0; for (auto& l : lings) n += l.tame && !l.dead && l.born <= 0 && l.pen >= 0 && l.sp == sp; for (auto& b : bag) if (b.id == ItemId{K_LING, int8_t(sp)}) n += b.n; return n; }
 bool Game::isNight() const { return hour > 19.2f || hour < 5.6f; }
 bool Game::train(int sp) {
+    if (guest()) return g_net.ask(C_TRAIN, sp);
     if (level[sp] >= 3 || !met[sp]) return false; int c = trainCost(sp, level[sp]); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
     coins -= c; level[sp]++; tot.trained++; sfx(S_UPGRADE); sfx(S_HAPPY, .6f); toast(std::string(SP[sp].name) + " learned " + GIFT[sp].lesson + " " + std::to_string(level[sp]));
     for (auto& l : lings) if (l.sp == sp && l.tame) l.happy = 4, l.sqv = 5, burst(l.p + vec3{0, .8f, 0}, PT_SPARK, 14, c4(GOLD), 4, .22f, 1, 3);
@@ -22,6 +24,7 @@ vec3 Game::stageSpot(int i) const {
     at.y = W.height(at.x, at.z); return at;
 }
 bool Game::combine(int i, int a, int b) {
+    if (guest()) return g_net.ask(C_COMBINE, i, a, b);
     int out = mixOf(a, b); if (out < 0 || owned(a) < 1 || owned(b) < 1) { sfx(S_ERROR); return false; } int c = mixCost(out);
     if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
     // Take them from this pen first, then the bag, then any other pen.
@@ -39,6 +42,7 @@ bool Game::combine(int i, int a, int b) {
 // ---- Breeding: two grown creatures of one kind in the same pen. They stay, and an egg hatches between them.
 int Game::grownIn(int i, int sp) const { int n = 0; for (auto& l : lings) n += l.tame && !l.dead && l.born <= 0 && l.young <= 0 && l.pen == i && l.sp == sp; return n; }
 bool Game::breed(int i, int sp) {
+    if (guest()) return g_net.ask(C_BREED, i, sp);
     if (plot[i].type != P_PEN || grownIn(i, sp) < 2) { sfx(S_ERROR); say("It takes two grown ones in this pen"); return false; }
     for (auto& l : lings) if (l.pen == i && l.born > 0) { sfx(S_ERROR); say("One at a time"); return false; }
     if (penCount(i) >= penCap(i)) { sfx(S_ERROR); say("This pen is full"); return false; }
@@ -50,7 +54,7 @@ bool Game::breed(int i, int sp) {
     sfx(S_CHIRP, .8f, 1.15f); sfx(S_CHIRP, .7f, .85f); save(); return true;
 }
 void Game::updateEgg(Ling& l, float dt) {
-    const SpeciesDef& S = SP[l.sp]; float was = EGG_SECONDS - l.born; l.born -= dt; float e = EGG_SECONDS - l.born, near_ = sat(1 - dist2d(l.p, p) / 45), z = S.size * (l.buildA + l.buildB) * .5f; auto passed = [&](float t) { return was < t && e >= t; };
+    const SpeciesDef& S = SP[l.sp]; float was = EGG_SECONDS - l.born; l.born -= dt; float e = EGG_SECONDS - l.born, near_ = sat(1 - dist2d(l.p, nearest(l.p).p) / 45), z = S.size * (l.buildA + l.buildB) * .5f; auto passed = [&](float t) { return was < t && e >= t; };
     const vec4 HEART{.95f, .28f, .36f, .95f}; vec3 toYou{sinf(l.yaw), 0, cosf(l.yaw)}, across{toYou.z, 0, -toYou.x};
     for (auto& o : lings) if (&o != &l && o.pen == l.pen && o.born <= 0 && !o.dead) {
         float k = o.sp != l.sp ? 0.f : o.seed == l.mom ? -1.f : o.seed == l.dad ? 1.f : 0.f;
@@ -66,7 +70,7 @@ void Game::updateEgg(Ling& l, float dt) {
     if (l.born > 0) return;
     l.born = 0; l.young = CHILDHOOD; l.act = 3; l.happy = 8; l.timer = .8f; l.sq = 1.4f; l.sqv = 0; l.flat = 1; l.v = {0, 5.5f, 0}; l.ground = false; l.grow = .5f;
     burst(l.p + vec3{0, .4f, 0}, PT_GLOW, 26, c4(mix(S.color, {1, 1, 1}, .55f)), 5, .15f, .9f, 9, false); burst(l.p + vec3{0, .5f, 0}, PT_SPARK, 34, c4(bright(S.rubyCol)), 6, .28f, 1.2f, 3); burst(l.p + vec3{0, .8f, 0}, PT_HEART, 10, HEART, 2.6f, .26f, 1.7f, -1.2f, false);
-    banner = 5; bannerIn = 0; bannerA = std::string("A baby ") + S.name + "!"; bannerB = l.build > 1.3f ? "It will grow up big" : "It grows up in a few minutes"; sfx(S_POP, 1, 1.1f); sfx(S_QUEST, .8f); sfx(S_HAPPY); sfx(S_CHIRP, 1, 1.5f);
+    announce(5, std::string("A baby ") + S.name + "!", l.build > 1.3f ? "It will grow up big" : "It grows up in a few minutes"); sfx(S_POP, 1, 1.1f); sfx(S_QUEST, .8f); sfx(S_HAPPY); sfx(S_CHIRP, 1, 1.5f);
 }
 void Game::drawEgg(Scene& s, const Ling& l) {
     float e = EGG_SECONDS - l.born; if (e < EGG_LAID) return; const SpeciesDef& S = SP[l.sp]; float t = sat((e - EGG_LAID - .7f) / (EGG_SHAKE - EGG_LAID - .7f)), sw = sat((e - EGG_SHAKE) / (EGG_SECONDS - EGG_SHAKE)), z = (.26f + .78f * S.size * l.build) * smooth(EGG_LAID - .1f, EGG_LAID + .25f, e), h = z * l.sq, w = z / sqrtf(l.sq);
@@ -76,7 +80,7 @@ void Game::drawEgg(Scene& s, const Ling& l) {
 }
 // ---- Combining, stage by stage: run together, squish, blob about, swell, pop.
 void Game::updateMix(Ling& l, float dt) {
-    const SpeciesDef &S = SP[l.sp], &A = SP[l.mixA], &B = SP[l.mixB]; float was = MIX_SECONDS - l.born; l.born -= dt; float e = MIX_SECONDS - l.born, near_ = sat(1 - dist2d(l.p, p) / 45); auto passed = [&](float t) { return was < t && e >= t; };
+    const SpeciesDef &S = SP[l.sp], &A = SP[l.mixA], &B = SP[l.mixB]; float was = MIX_SECONDS - l.born; l.born -= dt; float e = MIX_SECONDS - l.born, near_ = sat(1 - dist2d(l.p, nearest(l.p).p) / 45); auto passed = [&](float t) { return was < t && e >= t; };
     float R0 = (l.buildA * A.size + l.buildB * B.size) * .8f; vec4 ca = c4(A.color * 1.4f), cb = c4(B.color * 1.4f); auto splat = [&](int n, float sp, float up) { burst(l.p + vec3{0, up, 0}, PT_GLOW, n, ca, sp, .16f, .8f, 9, false); burst(l.p + vec3{0, up, 0}, PT_GLOW, n, cb, sp, .16f, .8f, 9, false); };
     // The others shuffle back and watch.
     for (auto& o : lings) if (o.pen == l.pen && o.born <= 0 && !o.dead && o.sp != PEBBLING) { vec3 k = o.p - l.p; k.y = 0; float d = len(k), keep = R0 + 1.4f + o.size(); if (d < keep) o.p += (d > .05f ? k * (1 / d) : vec3{1, 0, 0}) * (std::min(keep - d, 1.f) * 5 * dt); o.yaw += wrapAngle(atan2f(-k.x, -k.z) - o.yaw) * damp(6, dt); if (o.ground && !SP[o.sp].floats && R.f() < dt * .8f) o.v.y = 3.4f, o.ground = false; }
@@ -87,12 +91,12 @@ void Game::updateMix(Ling& l, float dt) {
         if (l.beat <= 0) { l.beat = mix(.46f, .17f, t); l.sqv += R.f() < .5f ? -10.f : 9.f; static const char* say_[] = {"blob", "bloop", "gloop", "blub", "blorp", "glub", "bloob", "plop"}; static int word = 0; word = (word + 1 + R.i(6)) % 8; float an = R.f(0, TAU); popup(l.p + vec3{cosf(an) * R0 * 1.2f, R0 * R.f(1.1f, 1.8f), sinf(an) * R0 * 1.2f}, say_[word], R.f() < .5f ? c4(mix(bright(A.color), {1, 1, 1}, .25f)) : c4(mix(bright(B.color), {1, 1, 1}, .25f))); sfx(S_POP, .75f * near_, R.f(.42f, .62f) + t * .5f); if (R.f() < .5f) sfx(S_EAT, .35f * near_, R.f(.5f, .8f)); splat(4, 3.2f, R0 * .8f); }
         if (R.f() < dt * 12) burst(l.p + vec3{R.f(-.5f, .5f) * R0, R0 * R.f(.6f, 1.2f), R.f(-.5f, .5f) * R0}, PT_RING, 1, c4(mix(A.color, B.color, R.f()) * 1.5f, .8f), .5f, .13f, .9f, -1.6f, false);
     }
-    if (e >= MIX_SWELL) { if (passed(MIX_SWELL)) sfx(S_WARN, .5f * near_, .8f); l.beat -= dt; if (l.beat <= 0) l.beat = .09f, sfx(S_POP, .4f * near_, .7f + (e - MIX_SWELL) * 1.3f); for (int k = 0; k < 2; k++) if (R.f() < dt * 45) { float an = R.f(0, TAU), q = R0 * 2.6f; vec3 o{cosf(an) * q, R.f(.2f, 2.2f) * R0, sinf(an) * q}; vec3 to = vec3{0, R0 * .7f, 0} - o; parts.push_back({l.p + o, to * 2.4f, .4f, .4f, .26f, .05f, c4(bright(S.rubyCol)), PT_SPARK, 0, 0, true}); } }
+    if (e >= MIX_SWELL) { if (passed(MIX_SWELL)) sfx(S_WARN, .5f * near_, .8f); l.beat -= dt; if (l.beat <= 0) l.beat = .09f, sfx(S_POP, .4f * near_, .7f + (e - MIX_SWELL) * 1.3f); for (int k = 0; k < 2; k++) if (R.f() < dt * 45) { float an = R.f(0, TAU), q = R0 * 2.6f; vec3 o{cosf(an) * q, R.f(.2f, 2.2f) * R0, sinf(an) * q}; vec3 to = vec3{0, R0 * .7f, 0} - o; emit({l.p + o, to * 2.4f, .4f, .4f, .26f, .05f, c4(bright(S.rubyCol)), PT_SPARK, 0, 0, true}); } }
     l.sqv += (1 - l.sq) * 260 * dt; l.sqv -= l.sqv * damp(5, dt); l.sq = clampf(l.sq + l.sqv * dt, .55f, 1.6f); l.grow = .3f;
     if (l.born > 0) return;
-    l.born = 0; l.act = 4; l.happy = 6; l.timer = .8f; l.sq = 1.5f; l.sqv = 0; l.v = {0, 7, 0}; l.ground = false; l.grow = .6f; shake = std::min(1.f, shake + .35f * near_); splat(26, 7, R0 * .7f);
+    l.born = 0; l.act = 4; l.happy = 6; l.timer = .8f; l.sq = 1.5f; l.sqv = 0; l.v = {0, 7, 0}; l.ground = false; l.grow = .6f; quake(.35f * near_); splat(26, 7, R0 * .7f);
     burst(l.p + vec3{0, .7f, 0}, PT_SPARK, 55, c4(bright(S.rubyCol)), 8, .34f, 1.4f, 3); burst(l.p + vec3{0, .7f, 0}, PT_RING, 3, c4(bright(S.rubyCol), .8f), 1, 1.6f, .6f); burst(l.p + vec3{0, .9f, 0}, PT_HEART, 9, {.95f, .28f, .36f, .95f}, 2.6f, .26f, 1.6f, -1.2f, false);
-    banner = 5; bannerIn = 0; bannerA = (l.first ? "New! " : "") + std::string(S.name); bannerB = GIFT[l.sp].nick; sfx(S_POP, 1, .8f); sfx(S_BELL, .8f, 1.2f); sfx(S_QUEST, .8f); sfx(S_HAPPY); if (l.first) toast("Press B to read about " + std::string(S.name) + "s");
+    announce(5, (l.first ? "New! " : "") + std::string(S.name), GIFT[l.sp].nick); sfx(S_POP, 1, .8f); sfx(S_BELL, .8f, 1.2f); sfx(S_QUEST, .8f); sfx(S_HAPPY); if (l.first) toast("Press B to read about " + std::string(S.name) + "s");
 }
 void Game::drawMix(Scene& s, const Ling& l) {
     const SpeciesDef &S = SP[l.sp], &A = SP[l.mixA], &B = SP[l.mixB]; float e = MIX_SECONDS - l.born; float za = A.size * l.buildA, zb = B.size * l.buildB, R0 = (za + zb) * .8f; vec3 toYou{sinf(l.yaw), 0, cosf(l.yaw)}, across{toYou.z, 0, -toYou.x};
@@ -116,7 +120,7 @@ static void dropRuby(Game& g, int sp, vec3 at) { Item it; it.id = {K_RUBY, int8_
 
 void Game::updateLings(float dt) {
     const bool night = isNight(); const float hungry = 1 / HUNGER_SECONDS / (bossDown[FROST] ? 1.5f : 1.f), quick = bossDown[VIOLET] ? 1.3f : 1.f;
-    PenMood mood[PLOTS]; rain = 0; lampNear = 0; trader = petal = tinker = 0; float heal = 0;
+    PenMood mood[PLOTS]; rain = 0; trader = petal = tinker = 0; each([](Player& q) { q.lampNear = q.heal = 0; });
     for (auto& l : lings) if (l.pen >= 0 && !l.dead) {
         PenMood& m = mood[l.pen]; if (l.sp == ROSLING) m.cheer += gift(ROSLING) / 100; if (l.sp == EMBLING) m.warm += gift(EMBLING) / 100; if (l.sp == ZOOMLING) m.race += gift(ZOOMLING) / 100; if (l.sp == SNOWLING) m.chill += gift(SNOWLING) / 100;
         if (l.sp == SCARABLING) trader = gift(SCARABLING) / 100; if (l.sp == PETALING) petal = gift(PETALING) / 100; if (l.sp == COGLING) tinker = gift(COGLING) / 100;
@@ -124,10 +128,11 @@ void Game::updateLings(float dt) {
     }
     rain = std::min(rain, 1.5f);
     for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_PEN) { PenMood& m = mood[i]; m.cheer = std::min(m.cheer, .5f); m.warm = std::min(m.warm, .6f); m.race = std::min(m.race, .8f); m.chill = std::min(m.chill, 1.f); vec3 c = W.plot[i].c; for (auto& it : items) m.rubies += it.id.kind == K_RUBY && fabsf(it.p.x - c.x) < PEN_HALF && fabsf(it.p.z - c.z) < PEN_HALF; }
-    const vec3 pf = norm(vec3{v.x, 0, v.z}); const float ps = hypotf(v.x, v.z);
 
     for (size_t a = 0; a < lings.size(); a++) {
         Ling& l = lings[a]; const SpeciesDef& S = SP[l.sp]; if (l.dead) continue; const float sz = l.size();
+        // Each creature minds the player closest to it.
+        Player& N = nearest(l.p); listen(l.p); const vec3& p = N.p; vec3& v = N.v; bool& ground = N.ground; float &hp = N.hp, &hurt = N.hurt, &iframes = N.iframes, &fallV = N.fallV, &hintT = N.hintT; const Panel panel = N.panel; const vec3 pf = norm(vec3{v.x, 0, v.z}); const float ps = hypotf(v.x, v.z);
         float dp = dist2d(l.p, p); if (!l.tame && dp > 175) { l.dead = true; continue; }
         if (l.tame && l.pen < 0 && dp > 260) continue; // resting far away
         const bool penned = l.pen >= 0; const PenMood pm = penned ? mood[l.pen] : PenMood(); const int lv = l.tame ? level[l.sp] : 0; const float power = GIFT[l.sp].val[lv];
@@ -168,11 +173,11 @@ void Game::updateLings(float dt) {
         // ---- Gifts that work all the time
         const float gx = sz * l.grow; float wantGrow = 1 + l.fat, wantFlat = 1; const vec3 home = penned ? W.plot[l.pen].c : p;
         if (l.tame) switch (l.sp) {
-        case DEWLING: if (dp < 5) heal += power; break;
-        case NIMBLING: if (penned && dp < 45 && R.f() < dt * 9) parts.push_back({l.p + vec3{R.f(-.4f, .4f), .1f, R.f(-.4f, .4f)}, {0, -5, 0}, .32f, .32f, .22f, .22f, {.55f, .75f, 1.f, .55f}, PT_STREAK, 0, 0, true}); break;
+        case DEWLING: if (dp < 5) N.heal += power; break;
+        case NIMBLING: if (penned && dp < 45 && R.f() < dt * 9) emit({l.p + vec3{R.f(-.4f, .4f), .1f, R.f(-.4f, .4f)}, {0, -5, 0}, .32f, .32f, .22f, .22f, {.55f, .75f, 1.f, .55f}, PT_STREAK, 0, 0, true}); break;
         case PEBBLING: if (penned && l.act <= 0) { l.act = power; if (pm.rubies < 14) { dropRuby(*this, PEBBLING, l.p + vec3{0, sz * .8f, 0}); l.sq = .8f; if (dp < 40) sfx(S_RUBY, .3f * (1 - dp / 40), .6f); burst(l.p + vec3{0, .7f, 0}, PT_PETAL, 8, {.35f, .6f, .2f, 1}, 2, .1f, .9f, 4, false); } } break;
-        case MAGLING: if (!(penned && plot[l.pen].up[PU_COLLECT])) for (auto& it : items) if (!it.dead && it.id.kind == K_RUBY && it.age > .8f && !(sucking && len(it.p - eye()) < reach())) { vec3 k = l.p - it.p; k.y = 0; float d = len(k); if (d > gx + .5f && d < power) { it.v.x = mix(it.v.x, k.x / d * 5, damp(5, dt)); it.v.z = mix(it.v.z, k.z / d * 5, damp(5, dt)); if (R.f() < dt * 3) burst(it.p, PT_GLOW, 1, {.7f, .8f, 1, .6f}, .5f, .12f, .4f); } } break;
-        case LUMLING: if (dp < power) lampNear = 1; break;
+        case MAGLING: if (!(penned && plot[l.pen].up[PU_COLLECT])) for (auto& it : items) if (!it.dead && it.id.kind == K_RUBY && it.age > .8f && !pulled(it.p)) { vec3 k = l.p - it.p; k.y = 0; float d = len(k); if (d > gx + .5f && d < power) { it.v.x = mix(it.v.x, k.x / d * 5, damp(5, dt)); it.v.z = mix(it.v.z, k.z / d * 5, damp(5, dt)); if (R.f() < dt * 3) burst(it.p, PT_GLOW, 1, {.7f, .8f, 1, .6f}, .5f, .12f, .4f); } } break;
+        case LUMLING: if (dp < power) N.lampNear = 1; break;
         case BUZZLING: if (penned && l.act <= 0) { l.act = power; Plant* q = nullptr; int k = 0, c = 0; for (auto& pl : W.plants) if (pl.plot >= 0 && pl.growth >= 1) for (int i = 0; i < pl.count; i++) if (pl.ripe[i] < 1 && R.i(++c) == 0) q = &pl, k = i; if (q) { q->ripe[k] = 1; burst(q->p + vec3{0, 1.6f, 0}, PT_SPARK, 9, {1, .82f, .3f, 1}, 2, .2f, .9f, 2); } } break;
         case CROAKLING: if (l.act <= 0) { if (l.fresh) l.fresh = false, l.act = R.f(20, 60); else if (l.hunger > .2f) { l.act = power; l.hunger = 0; l.happy = 3; l.v.y = 8; l.ground = false; popup(l.p + vec3{0, 1.5f, 0}, "Slurp!", {.7f, 1, .4f, 1}); if (dp < 40) sfx(S_EAT, .6f * (1 - dp / 40), 1.2f); } } break;
         case BOGLING: if (penned && l.act <= 0) { if (l.fresh) l.fresh = false, l.act = R.f(10, power); else { l.act = power; int m = R.i(MATERIALS); if (shed[m] < 999) shed[m]++; l.sq = 1.5f; popup(l.p + vec3{0, 1.6f, 0}, std::string("+1 ") + MAT[m].name, c4(bright(MAT[m].col))); burst(l.p + vec3{0, .4f, 0}, PT_PETAL, 12, {.30f, .20f, .10f, 1}, 3, .14f, .8f, 7, false); if (dp < 40) sfx(S_POP, .5f * (1 - dp / 40), .55f); } } break;
@@ -226,7 +231,7 @@ void Game::updateLings(float dt) {
             if (l.act <= 0 && penned) { Ling* v_ = nullptr; float bd = 6; for (auto& o : lings) if (&o != &l && o.pen == l.pen && !o.dead && o.born <= 0) { float d = dist2d(o.p, l.p); if (d < bd) bd = d, v_ = &o; } bool you = dp < bd && dp < 5 && panel == PANEL_NONE; vec3 q = you ? p : v_ ? v_->p : l.p; float m = gx + (you ? .55f : v_ ? v_->size() * .75f : 0) + .25f;
                 if (you || v_) { vec3 k = q - l.p; k.y = 0; float d = len(k); k = norm(k); if (d > m) { if (l.ground && l.timer <= 0) hop(k, 2.3f), l.timer = .25f; } else {
                     l.act = R.f(4, 9); l.v = k * -4 + vec3{0, 3.5f, 0}; l.ground = false; burst(q + vec3{0, .5f, 0}, PT_SPARK, 9, {1, .45f, .3f, 1}, 4, .2f, .5f, 4); sfx(S_HIT, .5f * sat(1 - dp / 35), .8f);
-                    if (you) { v += k * 9 + vec3{0, 4.5f, 0}; ground = false; shake = std::min(1.f, shake + .3f); if (hp > 20) hp -= 4, hurt = std::max(hurt, .5f); say("The Grumpling is in a mood"); } else if (v_->sp != PEBBLING) { v_->v = k * 7 + vec3{0, 4, 0}; v_->ground = false; v_->sq = .7f; v_->timer = .6f; } } break; } }
+                    if (you) { v += k * 9 + vec3{0, 4.5f, 0}; ground = false; quake(.3f); if (hp > 20) hp -= 4, hurt = std::max(hurt, .5f); say("The Grumpling is in a mood"); } else if (v_->sp != PEBBLING) { v_->v = k * 7 + vec3{0, 4, 0}; v_->ground = false; v_->sq = .7f; v_->timer = .6f; } } break; } }
             daily(.5f, 1.4f, 1.3f); break; }
         case ZOOMLING: {
             look = false; float sp = 7.5f + 1.6f * lv; if (food >= 0) glide(norm(items[size_t(food)].p - l.p), sp, 9); else { vec3 c = home, d = l.p - c; d.y = 0; float r0 = penned ? PEN_HALF - 1.7f : 4.f, r_ = len(d); if (!penned && r_ > 9) glide(norm(c - l.p), 9.5f, 6); else { d = r_ > .1f ? d * (1 / r_) : vec3{1, 0, 0}; glide(norm(vec3{-d.z, 0, d.x} + d * clampf((r0 - r_) * .8f, -1, 1)), sp, 7); } }
@@ -236,7 +241,7 @@ void Game::updateLings(float dt) {
         case COMETLING: {
             look = false; if (food >= 0) { hover_ = std::max(.2f, items[size_t(food)].p.y - W.height(l.p.x, l.p.z)); glide(norm(vec3{items[size_t(food)].p.x - l.p.x, 0, items[size_t(food)].p.z - l.p.z}), 7, 7); }
             else { float t = time * .9f + l.seed * 20; vec3 q = home + vec3{cosf(t) * (penned ? 5.f : 4.f), 0, sinf(t * 2) * 2.6f}; vec3 k = q - l.p; k.y = 0; hover_ = 3.f + .9f * sinf(t * 1.7f); glide(k, 2.6f, 6); }
-            if (dp < 80 && R.f() < dt * 26) { vec4 c = R.f() < .5f ? vec4{1, .62f, .95f, .8f} : vec4{.6f, .75f, 1, .8f}; parts.push_back({l.p + vec3{R.f(-.2f, .2f), .4f + R.f(-.2f, .2f), R.f(-.2f, .2f)}, l.v * -.1f, .9f, .9f, .24f, .02f, c, R.f() < .3f ? PT_SPARK : PT_GLOW, 0, 0, true}); } break; }
+            if (dp < 80 && R.f() < dt * 26) { vec4 c = R.f() < .5f ? vec4{1, .62f, .95f, .8f} : vec4{.6f, .75f, 1, .8f}; emit({l.p + vec3{R.f(-.2f, .2f), .4f + R.f(-.2f, .2f), R.f(-.2f, .2f)}, l.v * -.1f, .9f, .9f, .24f, .02f, c, R.f() < .3f ? PT_SPARK : PT_GLOW, 0, 0, true}); } break; }
         case PUFFLING: {
             bool near_ = dp < 4 && food < 0; if (near_) wantGrow = 1.75f + .12f * lv, l.v.x *= 1 - damp(6, dt), l.v.z *= 1 - damp(6, dt); else daily(1.3f, 3.4f, 1);
             float top = l.p.y + gx * .85f; if (l.tame && dp < gx * .8f + .35f && p.y > l.p.y + gx * .35f && p.y < top + .5f && v.y < 0) { v.y = power; ground = false; fallV = 0; l.sq = .5f; sfx(S_JUMP, .8f, .7f); sfx(S_POP, .6f, .6f); burst(l.p + vec3{0, gx, 0}, PT_RING, 3, {.7f, .95f, 1, .7f}, 2, .7f, .6f); } break; }
@@ -280,16 +285,17 @@ void Game::updateLings(float dt) {
         for (size_t b = a + 1; b < lings.size(); b++) { Ling& o = lings[b]; float dx = o.p.x - l.p.x, dz = o.p.z - l.p.z, m = (gx + o.size() * o.grow) * .58f; if (o.dead || fabsf(dx) > m || fabsf(dz) > m || fabsf(o.p.y - l.p.y) > .9f) continue; float d = hypotf(dx, dz); if (d < m && d > 1e-3f) { float k = (m - d) / d * damp(14, dt), wa = l.sp == PEBBLING ? 0.f : o.sp == PEBBLING ? 1.f : .5f; l.p.x -= dx * k * wa; l.p.z -= dz * k * wa; o.p.x += dx * k * (1 - wa); o.p.z += dz * k * (1 - wa); } }
     }
     std::erase_if(lings, [](const Ling& l) { return l.dead; });
-    if (heal > 0) hp = std::min(maxHp(), hp + std::min(heal, 9.f) * dt);
-    // Keep the area around the player populated with wild creatures.
-    spawnT -= dt;
-    if (spawnT <= 0) {
-        spawnT = .4f; int wild = 0; for (auto& l : lings) wild += !l.tame && dist2d(l.p, p) < 120;
+    each([&](Player& who_) {
+    if (who_.heal > 0 && !who_.dead()) who_.hp = std::min(maxHp(), who_.hp + std::min(who_.heal, 9.f) * dt);
+    // Keep the area around every player populated with wild creatures.
+    const vec3 p = who_.p; who_.spawnT -= dt;
+    if (who_.spawnT <= 0) {
+        who_.spawnT = .4f; int wild = 0; for (auto& l : lings) wild += !l.tame && dist2d(l.p, p) < 120;
         for (int t = 0; t < 6 && wild < 13; t++) {
             float an = R.f(0, TAU), d = R.f(time < 2 ? 14.f : 38.f, 100); vec3 q{p.x + cosf(an) * d, 0, p.z + sinf(an) * d}; if (fabsf(q.x) > HALF_WORLD - 28 || fabsf(q.z) > HALF_WORLD - 28 || atRanch(q.x, q.z, 10)) continue;
             q.y = W.height(q.x, q.z); if (q.y < .8f) continue; int b = W.biome(q.x, q.z), s = -1, c = 0; for (int i = 0; i < SPECIES; i++) if (SP[i].wild && SP[i].biome == b && R.i(++c) == 0) s = i; if (s < 0) continue;
             bool bad = dist2d(q, W.arena[b]) < 30; for (auto& k : W.pools) bad = bad || hypotf(k.x - q.x, k.z - q.z) < k.r + 2; if (bad) continue;
             int grp = 1 + R.i(3); for (int g = 0; g < grp; g++) { Ling l; l.sp = s; l.p = q + vec3{R.f(-2.5f, 2.5f), 0, R.f(-2.5f, 2.5f)}; l.p.y = W.height(l.p.x, l.p.z); l.yaw = R.f(0, TAU); l.seed = R.f(); l.timer = R.f(0, 2); lings.push_back(l); wild++; }
         }
-    }
+    } });
 }

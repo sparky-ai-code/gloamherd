@@ -1,0 +1,32 @@
+me Bob 3
+joinfirst
+until players >= 2 10
+until coins = 3000 5
+build 0 pen
+until pens >= 1 5
+expect coins < 3000
+build 1 garden
+until gardens >= 1 5
+# blow two creatures into the pen: the bag belongs to the host, so it must arrive here
+expect bag = 4
+plant 1 0
+until crop1 = 0 5
+expect bag = 3
+chest 0
+wait .5
+e
+until treasure >= 1 5
+hold suck
+until rubies >= 1 6
+hold -suck
+tp 0 -17
+wait .3
+sellrubies
+until sold >= 1 5
+field 0
+until fields >= 1 5
+until coins = 7777 25
+print coins hp bag tame wild lings items day hour sent got hiccup gap
+wait 2
+leave
+expect role = 0

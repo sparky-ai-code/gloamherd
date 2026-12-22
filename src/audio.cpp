@@ -3,7 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <mmsystem.h>
-#include "audio.h"
+#include "net.h"
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -87,7 +87,8 @@ void loop() {
     waveOutReset(dev); for (auto& q : h) waveOutUnprepareHeader(dev, &q, sizeof q); waveOutClose(dev);
 }
 } // namespace
+uint32_t g_ears = 1;
 void audioInit() { run = true; th = std::thread(loop); }
 void audioShutdown() { if (run) { run = false; th.join(); } }
-void sfx(Sfx s, float vol, float pitch) { if (!run || vol < .02f) return; auto r = recipe(s); std::lock_guard<std::mutex> g(mu); if (pending.size() > 60) return; for (Note n : r) { n.vol *= vol; n.f0 *= pitch; n.f1 *= pitch; pending.push_back({n, 0, 0, 0, 0}); } }
+void sfx(Sfx s, float vol, float pitch) { if (g_net.sharing()) g_net.sound(s, vol, pitch); if (!run || vol < .02f || !(g_ears & 1)) return; auto r = recipe(s); std::lock_guard<std::mutex> g(mu); if (pending.size() > 60) return; for (Note n : r) { n.vol *= vol; n.f0 *= pitch; n.f1 *= pitch; pending.push_back({n, 0, 0, 0, 0}); } }
 void audioBeds(const Beds& b) { std::lock_guard<std::mutex> g(mu); beds = b; }

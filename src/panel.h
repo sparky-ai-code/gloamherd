@@ -7,4 +7,5 @@ inline vec4 fade(vec4 c, float a) { c.w *= a; return c; }
 std::string num(int n);
 void openPanel(float w, float h, const std::string& title, float& x, float& y, Game& g);
 void coinsAt(Game& g, float x, float y);
+bool titlePanel(Game& g); void worldsPanel(Game& g); bool pausePanel(Game& g); // menu.cpp; true means quit
 void benchPanel(Game& g); void workPanel(Game& g); void machinePanel(Game& g); // workshop.cpp

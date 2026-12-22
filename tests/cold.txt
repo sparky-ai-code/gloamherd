@@ -5,7 +5,7 @@ tp 100 -780 0 0
 wait 12
 print cold hp x z
 expect cold > 0.25
-wait 36
+wait 50
 expect deaths >= 1
 new
 coins 9000

@@ -1,0 +1,17 @@
+new
+hour 10
+god 4
+tp -390 60 0 0
+foe 2
+wait 1.9
+lookfoe
+shot 1_notice
+wait 1
+lookfoe
+shot 2_chase
+wait 1.2
+lookfoe
+shot 3_near
+wait .7
+lookfoe
+shot 4_near

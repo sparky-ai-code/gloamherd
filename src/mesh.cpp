@@ -357,7 +357,7 @@ vec3 fruitOffset(int sp, int i) {
     }
 }
 void buildMeshes() {
-    props(); farProps(); farFoods(); machineModels();
+    props(); farProps(); farFoods(); machineModels(); rancher();
     for (int s = 0; s < SPECIES; s++) if (s <= DIGLING) ling(s); else farLing(s);
     for (Mesh& m : g_mesh) { m.radius = .01f; for (auto& v : m.v) m.radius = std::max(m.radius, len(v.p)), m.top = std::max(m.top, v.p.y), m.wide = std::max(m.wide, fabsf(v.p.x)); }
 }

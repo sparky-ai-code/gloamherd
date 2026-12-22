@@ -1,0 +1,22 @@
+me Bob 2
+joinfirst
+give food 0 5
+until coins = 4321 20
+stand 3
+until bossOn = 1 5
+print bossHp hp
+# the other one's fight goes on when this one falls
+tp 40 40
+kill
+until hp <= 0 2
+expect players = 2
+until bossOn = 0 30
+print otherhp
+expect otherhp > 0
+wait 5
+key e
+wait 1
+print hp bag panel home
+expect bag = 0
+leave
+trouble

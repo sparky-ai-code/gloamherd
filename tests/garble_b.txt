@@ -1,0 +1,44 @@
+me Bob 3
+set grass 0
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
+joinfirst
+rest 2
+trouble
