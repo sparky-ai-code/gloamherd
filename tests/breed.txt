@@ -1,0 +1,240 @@
+# Breeding: two grown ones of a kind, a fat price, both parents stay, the baby grows up, saving in the middle loses nothing
+new
+coins 100000
+build 0 pen
+wipe
+coins 700
+tp -43 -5 180 -8
+spawn 0 1 0
+breed 0 0
+expect coins == 700
+expect pen0 == 1
+spawn 1 1 0
+breed 0 0
+expect pen0 == 2
+spawn 0 1 0
+# 1650 coins
+coins 1649
+breed 0 0
+expect pen0 == 3
+coins 1740
+plot 0
+click 834 952
+expect panel == 18
+click 832 306
+expect panel == 0
+expect coins == 90
+expect pen0 == 4
+expect young == 0
+coins 90000
+# only one egg at a time in a pen
+breed 0 0
+expect coins == 90000
+wait 9
+expect pen0 == 4
+expect young == 1
+expect tamesize < 0.55
+# a baby is no parent, and a kind with one grown one cannot breed
+breed 0 1
+expect pen0 == 4
+# a full pen says no
+spawn 0 2 0
+expect pen0 == 6
+breed 0 0
+expect coins == 90000
+expect pen0 == 6
+wait 150
+expect young == 0
+expect tamesize > 0.99
+up 0 1
+breed 0 0
+expect pen0 == 7
+wait 4
+save
+load
+expect pen0 == 7
+expect coins == 88050
+wait 2
+expect young == 0
+# every kind can do it, flyers and diggers too
+coins 9000000
+wipe
+spawn 0 2 0
+breed 0 0
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 1 2 0
+breed 0 1
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 2 2 0
+breed 0 2
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 3 2 0
+breed 0 3
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 4 2 0
+breed 0 4
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 5 2 0
+breed 0 5
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 6 2 0
+breed 0 6
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 7 2 0
+breed 0 7
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 8 2 0
+breed 0 8
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 9 2 0
+breed 0 9
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 10 2 0
+breed 0 10
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 11 2 0
+breed 0 11
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 12 2 0
+breed 0 12
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 13 2 0
+breed 0 13
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 14 2 0
+breed 0 14
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 15 2 0
+breed 0 15
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 16 2 0
+breed 0 16
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 17 2 0
+breed 0 17
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 18 2 0
+breed 0 18
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 19 2 0
+breed 0 19
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 20 2 0
+breed 0 20
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 21 2 0
+breed 0 21
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 22 2 0
+breed 0 22
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 23 2 0
+breed 0 23
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 24 2 0
+breed 0 24
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 25 2 0
+breed 0 25
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 26 2 0
+breed 0 26
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 27 2 0
+breed 0 27
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 28 2 0
+breed 0 28
+wait 8.6
+expect pen0 == 3
+expect young == 1
+wipe
+spawn 29 2 0
+breed 0 29
+wait 8.6
+expect pen0 == 3
+expect young == 1

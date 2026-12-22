@@ -18,7 +18,7 @@ void Game::hitNode(int i) {
 void Game::updateNodes(float dt) {
     swingT = std::max(0.f, swingT - dt);
     for (auto& n : W.nodes) { n.shake = std::max(0.f, n.shake - dt * 4); if (n.back > 0) { n.back -= dt; if (n.back <= 0) n.hp = MAT[n.mat].hits; } }
-    if (W.atRanch(p.x, p.z) && satchelCount() > 0) { std::string s; for (int m = 0; m < MATERIALS; m++) if (satchel[m]) { s += (s.empty() ? "" : ", ") + std::to_string(satchel[m]) + " " + MAT[m].name; shed[m] += satchel[m]; satchel[m] = 0; } toast("In your shed: " + s); sfx(S_BUILD, .5f); }
+    if (atRanch(p.x, p.z) && satchelCount() > 0) { std::string s; for (int m = 0; m < MATERIALS; m++) if (satchel[m]) { s += (s.empty() ? "" : ", ") + std::to_string(satchel[m]) + " " + MAT[m].name; shed[m] += satchel[m]; satchel[m] = 0; } toast("In your shed: " + s); sfx(S_BUILD, .5f); }
 }
 
 // ---------------------------------------------------------------- the workbench

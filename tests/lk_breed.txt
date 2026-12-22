@@ -1,0 +1,37 @@
+new
+hour 10
+coins 60000
+build 0 pen
+build 1 pen
+up 0 1
+wipe
+spawn 0 3 0
+spawn 1 2 0
+spawn 15 1 0
+spawn 20 2 0
+spawn 5 2 0
+tp -43 -5 180 -10
+wait 2
+plot 0
+shot 1_pen_screen
+click 834 952
+shot 2_breed_screen
+panel 0
+breed 0 1
+wait 1.2
+shot 3_walk
+wait 1.4
+shot 4_nuzzle
+wait 1.6
+shot 5_egg
+wait 3.4
+shot 6_shake
+wait 1.1
+shot 7_hatched
+wait 3
+shot 8_baby
+breed 0 20
+wait 6
+shot 9_egg2
+wait 4
+shot 10_baby2

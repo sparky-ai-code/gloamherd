@@ -85,8 +85,18 @@ void Game::refreshGarden(int i) {
         Plant q; q.sp = plot[i].crop; q.p = W.plot[i].c + vec3{k % 2 ? 3.1f : -3.1f, 0, k / 2 ? 3.1f : -3.1f}; q.yaw = k * 1.7f; q.plot = i; q.size = 1.05f; q.growth = plot[i].up[GU_ROOTS] ? 1.f : .05f; q.count = plot[i].up[GU_SOIL] ? 6 : 3; pl.push_back(q);
     }
 }
+bool Game::atRanch(float x, float z, float pad) const {
+    if (W.inYard(x, z, pad)) return true;
+    for (int f = 0; f < FIELDS; f++) if (land[f] && W.field[f].has(x, z, pad)) return true;
+    return false;
+}
+bool Game::buyField(int f) {
+    if (land[f]) return false; int c = fieldCost(); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    coins -= c; land[f] = true; sfx(S_UPGRADE); sfx(S_BUILD, .7f); burst(W.field[f].sign + vec3{0, 1.6f, 0}, PT_SPARK, 50, c4(GOLD), 7, .3f, 1.5f, 3); toast(std::string("The ") + FIELD_NAME[f] + " is yours. Four new plots");
+    return true;
+}
 bool Game::build(int i, PlotType t) {
-    int c = plotCost(t); if (plot[i].type != P_EMPTY) return false;
+    int c = plotCost(t); if (plot[i].type != P_EMPTY || !ownsPlot(i)) return false;
     if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
     coins -= c; plot[i] = PlotState(); plot[i].type = t; sfx(S_BUILD); burst(W.plot[i].c + vec3{0, 1, 0}, PT_SMOKE, 26, {.5f, .45f, .35f, .6f}, 5, 1.6f, 1.2f, 0, false); burst(W.plot[i].c + vec3{0, 2, 0}, PT_SPARK, 30, c4(GOLD), 6, .25f, 1.1f, 3);
     if (t == P_PEN) tot.pens++, toast("Pen built. Blow tame creatures in"); else tot.gardens++, toast("Garden ready. Plant a food in it");
@@ -99,7 +109,7 @@ void Game::clearPlot(int i) {
 }
 bool Game::buyPlotUp(int i, int u) {
     auto& q = plot[i]; const PenUpgrade& d = q.type == P_PEN ? PEN_UP[u] : GARDEN_UP[u];
-    if (q.up[u] || (q.type == P_PEN && u == PU_SILO && !q.up[PU_FEEDER])) return false; if (coins < d.cost) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    if (q.up[u] || (d.needs >= 0 && !q.up[d.needs])) return false; if (coins < d.cost) { sfx(S_ERROR); say("Not enough coins"); return false; }
     coins -= d.cost; q.up[u] = true; sfx(S_UPGRADE); burst(W.plot[i].c + vec3{0, 2, 0}, PT_SPARK, 40, c4(GOLD), 7, .28f, 1.3f, 3); toast(std::string("Upgrade: ") + d.name);
     if (q.type == P_PEN && u == PU_TWIN) tot.twins++;
     if (q.type == P_GARDEN) for (auto& pl : W.plants) if (pl.plot == i) { if (u == GU_SOIL) pl.count = 6; if (u == GU_ROOTS) pl.growth = 1; }
@@ -174,9 +184,9 @@ void Game::updatePlayer(const Input& in, float dt) {
         if (!was && vy < -6) { sfx(S_LAND, sat(-vy / 20)); shake = std::min(1.f, shake + sat((-vy - 8) / 24)); if (vy < -17) hitPlayer((-vy - 17) * 5.5f, "That was a long way down", p + vec3{0, -1, 0}, false); }
     } else ground = false;
     float hs = hypotf(v.x, v.z); if (ground && hs > 1) { bob += hs * dt * 1.15f; step += hs * dt; if (step > 2.5f) { step = 0; sfx(S_STEP, .32f, W.path(p.x, p.z) > .4f ? 1.35f : 1); } }
-    hp = std::min(maxHp(), hp + (W.atRanch(p.x, p.z) ? 6.f : hurt > .05f ? 0.f : 1.1f) * dt); spark = std::min(40.f, spark + 4.6f * dt);
+    hp = std::min(maxHp(), hp + (atRanch(p.x, p.z) ? 6.f : hurt > .05f ? 0.f : 1.1f) * dt); spark = std::min(40.f, spark + 4.6f * dt);
     for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) if (i * i + j * j <= 10) { int cx = int((p.x + HALF_WORLD) / FOG_CELL) + i, cz = int((p.z + HALF_WORLD) / FOG_CELL) + j; if (cx >= 0 && cz >= 0 && cx < FOG_N && cz < FOG_N && !fog[size_t(cz * FOG_N + cx)]) fog[size_t(cz * FOG_N + cx)] = 1, mapDirty = true; }
-    int b = W.atRanch(p.x, p.z) ? -1 : int(W.biome(p.x, p.z));
+    int b = atRanch(p.x, p.z) ? -1 : int(W.biome(p.x, p.z));
     if (b != biome) {
         float w[BIOMES]; W.weights(p.x, p.z, w);
         if (b < 0 || w[b] > .72f) { biome = b; banner = 4.5f; bannerIn = 0; bannerA = b < 0 ? "Lantern Rest" : BI[b].name; bannerB = b < 0 ? "Home" : BI[b].sub; if (b >= 0 && !seen[b]) { seen[b] = true; if (b != MEADOW) { earn(60); toast("New land found, +60 coins"); toast(BI[b].danger); sfx(S_QUEST); } } }
@@ -238,7 +248,7 @@ void Game::updateItems(float dt) {
             if (it.id.kind == K_RUBY && plot[i].up[PU_COLLECT] && it.age > 1.4f && it.age < 900) { vec3 t = c + vec3{5, .8f, -5}, k = t - it.p; it.v = norm(k) * 6; it.v.y += 14 * dt; if (len(k) < .8f) { it.dead = true; plot[i].chest[it.id.sp]++; } }
             if (it.id.kind == K_FOOD && plot[i].up[PU_FEEDER] && it.age > 7) { int n = 0; for (int f : plot[i].feeder) n += f; if (n < feederCap(i)) { plot[i].feeder[it.id.sp]++; it.dead = true; } }
         }
-        if (it.age > 240 && !W.atRanch(it.p.x, it.p.z)) it.dead = true;
+        if (it.age > 240 && !atRanch(it.p.x, it.p.z)) it.dead = true;
         // Lings thrown or not, plants take a food shot straight into an unplanted garden.
         if (it.id.kind == K_FOOD && it.id.sp != STEW && it.thrown && it.v.y == 0) for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_GARDEN && plot[i].crop < 0 && fabsf(it.p.x - W.plot[i].c.x) < 6.5f && fabsf(it.p.z - W.plot[i].c.z) < 6.5f && !it.dead) { it.dead = true; plot[i].crop = it.id.sp; refreshGarden(i); tot.planted++; sfx(S_BUILD); toast(std::string("Planted ") + FD[it.id.sp].name); }
     }
@@ -247,15 +257,15 @@ void Game::updateItems(float dt) {
 
 // ---------------------------------------------------------------- danger
 void Game::updateFoes(float dt) {
-    bool night = hour > 20.2f || hour < 5.2f; int b = W.biome(p.x, p.z); bool safe = W.atRanch(p.x, p.z, 55) || boss.on; int want = safe ? 0 : night ? BI[b].foesNight : BI[b].foesDay;
+    bool night = hour > 20.2f || hour < 5.2f; int b = W.biome(p.x, p.z); bool safe = atRanch(p.x, p.z, 55) || boss.on; int want = safe ? 0 : night ? BI[b].foesNight : BI[b].foesDay;
     foeT -= dt; int live = int(foes.size());
     if (foeT <= 0 && live < want) {
-        foeT = R.f(2.5f, 5.5f); float an = R.f(0, TAU), d = R.f(20, 36); vec3 q{p.x + cosf(an) * d, 0, p.z + sinf(an) * d}; q.y = W.height(q.x, q.z); bool ok = q.y > .5f && !W.atRanch(q.x, q.z, 45); for (auto& k : W.pools) ok = ok && hypotf(k.x - q.x, k.z - q.z) > k.r + 2;
+        foeT = R.f(2.5f, 5.5f); float an = R.f(0, TAU), d = R.f(20, 36); vec3 q{p.x + cosf(an) * d, 0, p.z + sinf(an) * d}; q.y = W.height(q.x, q.z); bool ok = q.y > .5f && !atRanch(q.x, q.z, 45); for (auto& k : W.pools) ok = ok && hypotf(k.x - q.x, k.z - q.z) > k.r + 2;
         if (ok) { Foe f; f.biome = W.biome(q.x, q.z); f.p = q; f.maxHp = f.hp = BI[f.biome].foeHp; f.seed = R.f(); foes.push_back(f); burst(q + vec3{0, .8f, 0}, PT_SMOKE, 12, {.1f, .08f, .16f, .8f}, 2, 1.1f, 1, -.5f, false); }
     }
     for (auto& f : foes) {
         const BiomeDef& B = BI[f.biome]; f.fade = std::min(1.f, f.fade + dt * 1.5f); f.timer -= dt; f.shot -= dt; f.flash -= dt; vec3 k = p - f.p; float d = len(k); vec3 dir = norm(vec3{k.x, 0, k.z});
-        if (d > 75 || W.atRanch(f.p.x, f.p.z, 14) || (!night && B.foesDay == 0)) { f.dead = true; burst(f.p + vec3{0, .8f, 0}, PT_SMOKE, 10, {.1f, .08f, .16f, .7f}, 2, 1, 1, -.5f, false); continue; }
+        if (d > 75 || atRanch(f.p.x, f.p.z, 14) || (!night && B.foesDay == 0)) { f.dead = true; burst(f.p + vec3{0, .8f, 0}, PT_SMOKE, 10, {.1f, .08f, .16f, .7f}, 2, 1, 1, -.5f, false); continue; }
         f.yaw += wrapAngle(atan2f(dir.x, dir.z) - f.yaw) * damp(6, dt);
         if (f.ground && f.timer <= 0) { bool back = B.foeRanged && d < 8; vec3 side{dir.z, 0, -dir.x}; vec3 to = norm(dir * (back ? -1.f : B.foeRanged && d < 15 ? .1f : 1.f) + side * R.f(-.6f, .6f)); f.v = to * (d < 6 && !B.foeRanged ? 7.5f : 5.2f); f.v.y = 4.2f; f.ground = false; f.sqv = 5; f.timer = R.f(.35f, .8f); }
         if (B.foeRanged && f.shot <= 0 && d < 28 && f.fade >= 1) { f.shot = R.f(1.8f, 3); vec3 o = f.p + vec3{0, .8f, 0}; shots.push_back({o, norm(eye() + vec3{0, -.5f, 0} + v * (d / 26) - o) * 15, .28f, B.foeDmg, 4, true, bright(B.foe)}); sfx(S_ZAP, .35f * sat(1 - d / 40), .8f); }
@@ -369,12 +379,13 @@ void Game::updateAmbient(float dt) {
 }
 
 // ---------------------------------------------------------------- interaction and quests
-enum { I_NONE, I_PLOT, I_MARKET, I_SHOP, I_HOUSE, I_ALTAR, I_LOOT, I_NODE, I_BENCH, I_PAD };
+enum { I_NONE, I_PLOT, I_LAND, I_MARKET, I_SHOP, I_HOUSE, I_ALTAR, I_LOOT, I_NODE, I_BENCH, I_PAD };
 static const char* const VERB[MATERIALS] = {"Chop wood", "Break stone", "Cut fibre", "Dig clay", "Mine iron ore", "Tap sap", "Break off a shard", "Scoop sand"};
 void Game::findInteract() {
     prompt.clear(); interactKind = I_NONE; float best = 3.2f; vec3 a = aim();
     auto test = [&](vec3 q, float r, int k, int i, const std::string& s) { vec3 d = q - eye(); float l = len(d); if (l < r && l < best + r && dot(d * (1 / l), a) > .55f) { best = l; interactKind = k; interactIdx = i; prompt = s; } };
-    for (int i = 0; i < PLOTS; i++) if (std::none_of(lings.begin(), lings.end(), [&](const Ling& l) { return l.pen == i && l.born > 0; })) test(W.plot[i].plaque + vec3{0, 1.3f, 0}, 4.2f, I_PLOT, i, plot[i].type == P_EMPTY ? "Build here" : plot[i].type == P_PEN ? "Manage pen" : "Manage garden");
+    for (int i = 0; i < PLOTS; i++) if (std::none_of(lings.begin(), lings.end(), [&](const Ling& l) { return l.pen == i && l.born > 0; })) test(W.plot[i].plaque + vec3{0, 1.3f, 0}, 4.2f, ownsPlot(i) ? I_PLOT : I_LAND, ownsPlot(i) ? i : fieldOf(i), !ownsPlot(i) ? "Buy this field" : plot[i].type == P_EMPTY ? "Build here" : plot[i].type == P_PEN ? "Manage pen" : "Manage garden");
+    for (int f = 0; f < FIELDS; f++) if (!land[f]) test(W.field[f].sign + vec3{0, 1.9f, 0}, 4.6f, I_LAND, f, "Buy this field");
     test(W.market + vec3{0, 1.4f, -1}, 4.2f, I_MARKET, 0, "Market"); test(W.shop + vec3{0, 1.4f, -1}, 4.2f, I_SHOP, 0, "Workshop"); test(W.house + vec3{0, 1.7f, 4.1f}, 4.f, I_HOUSE, 0, "Sleep until morning");
     if (!boss.on) for (int b = 0; b < BIOMES; b++) test(W.arena[b] + vec3{0, 1.6f, 0}, 4.2f, I_ALTAR, b, bossDown[b] ? "Ring the bell to go home" : std::string("Ring the bell to face ") + BOSS[b].name);
     for (size_t i = 0; i < loot.size(); i++) if (!loot[i].open) test(loot[i].p + vec3{0, .5f, 0}, 3.4f, I_LOOT, int(i), "Open chest");
@@ -387,6 +398,7 @@ void Game::findInteract() {
 void Game::doInteract() {
     switch (interactKind) {
     case I_PLOT: panel = PANEL_PLOT; panelPlot = interactIdx; sfx(S_CLICK); break;
+    case I_LAND: panel = PANEL_LAND; sfx(S_CLICK); break;
     case I_MARKET: panel = PANEL_MARKET; sfx(S_CLICK); break;
     case I_SHOP: panel = PANEL_SHOP; sfx(S_CLICK); break;
     case I_HOUSE: sleep(); break; case I_NODE: hitNode(interactIdx); break; case I_BENCH: panel = PANEL_BENCH; sfx(S_CLICK); break; case I_PAD: workPad(interactIdx); break;
@@ -429,7 +441,7 @@ void Game::scene(Scene& s) {
         if (shop[SU_LANTERN]) s.lights.push_back({eye() + aim() * .8f, 17, vec3{1.25f, .82f, .42f} * std::max(sat((hour > 19 || hour < 6) ? 1.f : 0.f), biome == HOLLOW ? 1.f : 0.f)}); else if (hour > 19.6f || hour < 5.6f || biome == HOLLOW) s.lights.push_back({eye() + aim() * .8f, 9, {.42f, .30f, .18f}});
     }
     vec3 cam = s.cam; auto near_ = [&](vec3 q, float d) { return dist2d(q, cam) < d; };
-    for (auto& l : lings) if (l.born > 0) drawMix(s, l); else if (near_(l.p, 130)) { float z = l.size() * l.grow, w = z / sqrtf(l.sq * std::max(l.flat, .4f)), br = 1 + .025f * sinf(time * 2.4f + l.seed * 20); float mood = l.happy > 0 ? 1.f : l.sp == GRUMPLING || (l.tame && l.hunger > .8f) ? 2.f : 0.f; if (l.sp == LUMLING) { float n = isNight() || biome == HOLLOW ? 1.f : .25f; s.lights.push_back({l.p + vec3{sinf(l.yaw) * .4f, 1, cosf(l.yaw) * .4f}, l.tame ? gift(LUMLING) + 4 : 9, vec3{1.3f, .95f, .45f} * n}); } if (l.sp == COMETLING) s.lights.push_back({l.p + vec3{0, .6f, 0}, 8, {.75f, .5f, .95f}}); s.add(ME_LING0 + l.sp, l.p, l.yaw, {w, z * l.sq * l.flat * br, w}, {1, 1, 1}, mood * 2 + (l.blink > 0 ? .95f : 0), l.seed); s.discs.push_back({l.p, z * .95f, 4, {0, 0, 0, .42f}, 0}); }
+    for (auto& l : lings) if (l.born > 0) l.bred ? drawEgg(s, l) : drawMix(s, l); else if (near_(l.p, 130)) { float z = l.size() * l.grow, w = z / sqrtf(l.sq * std::max(l.flat, .4f)), br = 1 + .025f * sinf(time * 2.4f + l.seed * 20); float mood = l.happy > 0 ? 1.f : l.sp == GRUMPLING || (l.tame && l.hunger > .8f) ? 2.f : 0.f; if (l.sp == LUMLING) { float n = isNight() || biome == HOLLOW ? 1.f : .25f; s.lights.push_back({l.p + vec3{sinf(l.yaw) * .4f, 1, cosf(l.yaw) * .4f}, l.tame ? gift(LUMLING) + 4 : 9, vec3{1.3f, .95f, .45f} * n}); } if (l.sp == COMETLING) s.lights.push_back({l.p + vec3{0, .6f, 0}, 8, {.75f, .5f, .95f}}); s.add(ME_LING0 + l.sp, l.p, l.yaw, {w, z * l.sq * l.flat * br, w}, {1, 1, 1}, mood * 2 + (l.blink > 0 ? .95f : 0), l.seed); s.discs.push_back({l.p, z * .95f, 4, {0, 0, 0, .42f}, 0}); }
     for (auto& f : foes) { float g = f.fade * (f.biome == CINDER ? .95f : 1.05f); s.add(ME_SHADE, f.p, f.yaw, {g / sqrtf(f.sq), g * f.sq, g / sqrtf(f.sq)}, BI[f.biome].foe, f.flash > 0 ? -1.f : 0.f, f.seed); s.discs.push_back({f.p, .95f, 4, {0, 0, 0, .5f}, 0}); }
     if (boss.on) { const BossDef& D = BOSS[boss.biome]; float r = D.size, w = r / sqrtf(boss.sq), h = r * boss.sq; s.add(ME_BOSS, boss.p, boss.yaw, {w, h, w}, D.col, boss.flash > 0 ? -.01f : 2.f, .4f); vec3 top = boss.p + vec3{0, h * 1.02f, 0}; s.add(ME_BOSS_CROWN, top, boss.yaw + time * .3f, {r, r, r});
         const int orn[BIOMES] = {ME_BRAMBLE, ME_CORAL, ME_CRYSTAL, ME_CRYSTAL, ME_GLOWPLANT, ME_CRYSTAL, ME_ICESPIRE, ME_BARREL, ME_BIGFLOWER, ME_GLOWPLANT}; const vec3 oc[BIOMES] = {{1, 1, 1}, {.60f, .22f, .22f}, {.65f, .25f, .95f}, {1, .40f, .06f}, {.5f, .4f, 1.f}, {.6f, .75f, 1.f}, {.45f, .78f, 1.f}, {.32f, .42f, .14f}, {.98f, .42f, .58f}, {1.f, .70f, .20f}}; float os = r * (boss.biome == BLOSSOM ? .24f : boss.biome == DUNES ? .62f : orn[boss.biome] == ME_BRAMBLE ? .28f : .34f); s.add(orn[boss.biome], top - vec3{0, r * .08f, 0}, boss.yaw, {os, os, os}, oc[boss.biome]); s.lights.push_back({boss.p + vec3{0, r, 0}, 15, bright(oc[boss.biome]) * .9f}); s.discs.push_back({boss.p, r, 4, {0, 0, 0, .55f}, 0}); }
@@ -440,6 +452,9 @@ void Game::scene(Scene& s) {
         if (q.growth > .9f) for (int i = 0; i < q.count; i++) if (q.ripe[i] > .12f) { vec3 o = fruitOffset(q.sp, i) * q.size; float c = cosf(q.yaw), n = sinf(q.yaw), z = 1.15f * powf(sat(q.ripe[i]), .6f); s.add(ME_FOOD0 + q.sp, q.p + vec3{o.x * c + o.z * n, o.y, -o.x * n + o.z * c}, i * 1.3f, {z, z, z}); } }
     for (auto& t : loot) if (near_(t.p, 140)) { s.add(ME_CHEST, t.p, t.p.x, {1, t.open ? .55f : 1, 1}); if (!t.open) s.lights.push_back({t.p + vec3{0, 1, 0}, 5, {.8f, .5f, .15f}}); }
     drawMachines(s);
+    for (int f = 0; f < FIELDS; f++) if (vec3 q = W.field[f].sign; !land[f] && near_(q, 180)) { // a sign and a rope across the gate until you buy it
+        float sz = q.z > 0 ? 1.f : -1.f; s.add(ME_PLAQUE, q, sz > 0 ? PI : 0, {1.7f, 1.5f, 1.7f}); for (float x : {-1.5f, 1.5f}) s.add(ME_FENCE, {q.x + x, 4, 38 * sz}, 0, {1, 1, 1});
+    }
     for (int i = 0; i < PLOTS; i++) {
         vec3 c = W.plot[i].c; auto& q = plot[i]; if (!near_(c, 230)) continue; const vec3 col[4] = {{.12f, .52f, .48f}, {.44f, .22f, .62f}, {.55f, .28f, .24f}, {.20f, .36f, .62f}}; vec3 k = col[i % 4];
         if (q.type == P_PEN) {
@@ -458,9 +473,9 @@ void Game::scene(Scene& s) {
 static const char* SAVE = "gloamherd.save";
 void Game::save() {
     std::ostringstream o; auto w = [&](auto x) { o << x << ' '; };
-    w("GLOAM3"); for (int c : {int(SPECIES), int(sizeof(Totals) / sizeof(int)), int(FOODS), int(BIOMES), int(PEN_UPGRADES), int(SHOP_UPGRADES), SLOTS, int(MATERIALS), int(PARTS), int(MACHINES), FOG_N}) w(c); /* how long each list is, so later versions can grow them */ for (float f : {p.x, p.y, p.z, yaw, hp, st, hour}) w(f); w(day); w(coins); w(quest); w(questHad); w(sel); w(int(won)); o << '\n';
+    w("GLOAM4"); for (int c : {int(SPECIES), int(sizeof(Totals) / sizeof(int)), int(FOODS), int(BIOMES), int(PEN_UPGRADES), int(SHOP_UPGRADES), SLOTS, int(MATERIALS), int(PARTS), int(MACHINES), FOG_N, PLOTS, FIELDS}) w(c); /* how long each list is, so later versions can grow them */ for (float f : {p.x, p.y, p.z, yaw, hp, st, hour}) w(f); w(day); w(coins); w(quest); w(questHad); w(sel); w(int(won)); o << '\n';
     for (auto& b : bag) w(int(b.id.kind)), w(int(b.id.sp)), w(b.n), w(b.builds.size()); for (auto& b : bag) for (float q : b.builds) w(q); for (int s : shop) w(s); for (bool b : bossDown) w(int(b)); for (bool b : seen) w(int(b)); for (bool b : met) w(int(b)); for (int v_ : level) w(v_); o << '\n';
-    for (auto& q : plot) { w(int(q.type)); w(q.crop); for (bool u : q.up) w(int(u)); for (int f : q.feeder) w(f); for (int c : q.chest) w(c); } o << '\n';
+    for (auto& q : plot) { w(int(q.type)); w(q.crop); for (bool u : q.up) w(int(u)); for (int f : q.feeder) w(f); for (int c : q.chest) w(c); } for (bool b : land) w(int(b)); o << '\n';
     static_assert(sizeof(Totals) % sizeof(int) == 0); const int* t = &tot.tamed; for (size_t i = 0; i < sizeof(Totals) / sizeof(int); i++) w(t[i]); o << '\n';
     int n = 0; for (auto& l : lings) n += l.tame; w(n); for (auto& l : lings) if (l.tame) { w(l.sp); w(l.build); w(l.p.x); w(l.p.y); w(l.p.z); w(l.hunger); w(l.pen); } o << '\n';
     for (int c : satchel) w(c); for (int c : shed) w(c); for (int c : parts_) w(c); for (int c : pantry) w(c); for (auto& m : mach) w(m.level), w(m.nailed), w(m.nails); o << '\n';
@@ -469,24 +484,26 @@ void Game::save() {
     std::string tmp = std::string(SAVE) + ".tmp"; { std::ofstream f(tmp, std::ios::binary); f << o.str(); if (!f.good()) { toast("Could not save the game"); return; } } MoveFileExA(tmp.c_str(), SAVE, MOVEFILE_REPLACE_EXISTING); hasSave = true;
 }
 bool Game::load() {
-    std::ifstream f(SAVE, std::ios::binary); std::string tag; if (!(f >> tag) || tag.size() != 6 || tag.substr(0, 5) != "GLOAM" || tag[5] < '1' || tag[5] > '3') return false;
-    // Older versions had shorter lists: the first knew seven species and sixteen totals, the second added combined creatures, the third the far lands and machines.
-    const int ver = tag[5] - '0'; enum { N_SP, N_TOT, N_FOOD, N_BIO, N_PEN, N_SHOP, N_SLOT, N_MAT, N_PART, N_MACH, N_FOG, COUNTS }; int c[COUNTS] = {7, 16, 7, 6, 5, 9, 4, 0, 0, 0, 64};
-    const int most[COUNTS] = {SPECIES, sizeof(Totals) / sizeof(int), FOODS, BIOMES, PEN_UPGRADES, SHOP_UPGRADES, SLOTS, MATERIALS, PARTS, MACHINES, FOG_N}; for (int i = 0; i < (ver == 1 ? 0 : ver == 2 ? 2 : int(COUNTS)); i++) f >> c[i]; if (!f) return false; for (int i = 0; i < COUNTS; i++) if (c[i] < 0 || c[i] > most[i]) return false;
-    Game g; g.panel = panel; g.reset(); int won_ = 0, x = 0; f >> g.p.x >> g.p.y >> g.p.z >> g.yaw >> g.hp >> g.st >> g.hour >> g.day >> g.coins >> g.quest; if (ver == 3) f >> g.questHad; f >> g.sel >> won_; g.won = won_;
+    std::ifstream f(SAVE, std::ios::binary); std::string tag; if (!(f >> tag) || tag.size() != 6 || tag.substr(0, 5) != "GLOAM" || tag[5] < '1' || tag[5] > '4') return false;
+    // Older versions had shorter lists: the first knew seven species and sixteen totals, the second added combined creatures, the third the far lands and machines, the fourth land to buy.
+    const int ver = tag[5] - '0'; enum { N_SP, N_TOT, N_FOOD, N_BIO, N_PEN, N_SHOP, N_SLOT, N_MAT, N_PART, N_MACH, N_FOG, N_PLOT, N_FIELD, COUNTS }; int c[COUNTS] = {7, 16, 7, 6, 5, 9, 4, 0, 0, 0, 64, YARD_PLOTS, 0};
+    const int most[COUNTS] = {SPECIES, sizeof(Totals) / sizeof(int), FOODS, BIOMES, PEN_UPGRADES, SHOP_UPGRADES, SLOTS, MATERIALS, PARTS, MACHINES, FOG_N, PLOTS, FIELDS}; for (int i = 0; i < (ver == 1 ? 0 : ver == 2 ? 2 : ver == 3 ? int(N_PLOT) : int(COUNTS)); i++) f >> c[i]; if (!f) return false; for (int i = 0; i < COUNTS; i++) if (c[i] < 0 || c[i] > most[i]) return false;
+    Game g; g.panel = panel; g.reset(); int won_ = 0, x = 0; f >> g.p.x >> g.p.y >> g.p.z >> g.yaw >> g.hp >> g.st >> g.hour >> g.day >> g.coins >> g.quest; if (ver >= 3) f >> g.questHad; f >> g.sel >> won_; g.won = won_;
     auto ints = [&](int* to, int n) { for (int i = 0; i < n; i++) f >> to[i]; }; auto flags = [&](bool* to, int n) { for (int i = 0; i < n; i++) f >> x, to[i] = x; };
     for (int i = 0; i < c[N_SLOT]; i++) { auto& b = g.bag[i]; int k, s; f >> k >> s >> b.n; size_t nb = 0; if (ver > 1) f >> nb; if (!f || nb > 999 || k < 0 || k > K_LING || s < 0 || s >= (k == K_FOOD ? int(FOODS) : int(SPECIES))) return false; b.builds.assign(nb, 1); b.id = {Kind(k), int8_t(s)}; }
     for (auto& b : g.bag) for (float& q : b.builds) f >> q, q = clampf(q, .5f, 2);
     ints(g.shop, c[N_SHOP]); flags(g.bossDown, c[N_BIO]); flags(g.seen, c[N_BIO]); flags(g.met, c[N_SP]); if (ver > 1) ints(g.level, c[N_SP]); for (int& q : g.level) q = std::clamp(q, 0, 3);
-    for (auto& q : g.plot) { f >> x; q.type = PlotType(x); f >> q.crop; flags(q.up, c[N_PEN]); ints(q.feeder, c[N_FOOD]); ints(q.chest, c[N_SP]); if (q.crop >= STEW) return false; }
-    ints(&g.tot.tamed, c[N_TOT]);
+    for (int i = 0; i < c[N_PLOT]; i++) { auto& q = g.plot[i]; f >> x; q.type = PlotType(x); f >> q.crop; flags(q.up, c[N_PEN]); ints(q.feeder, c[N_FOOD]); ints(q.chest, c[N_SP]); if (q.crop >= STEW) return false; }
+    flags(g.land, c[N_FIELD]); ints(&g.tot.tamed, c[N_TOT]);
     int n = 0; f >> n; if (!f || n < 0 || n > 5000) return false; g.lings.clear(); for (int i = 0; i < n; i++) { Ling l; f >> l.sp; if (ver > 1) f >> l.build; l.build = clampf(l.build, .5f, 2); f >> l.p.x >> l.p.y >> l.p.z >> l.hunger >> l.pen; if (l.sp < 0 || l.sp >= SPECIES || l.pen >= PLOTS) return false; l.tame = true; l.seed = R.f(); l.timer = R.f(0, 2); g.lings.push_back(l); }
-    ints(g.satchel, c[N_MAT]); ints(g.shed, c[N_MAT]); ints(g.parts_, c[N_PART]); if (ver == 3) ints(g.pantry, c[N_FOOD]); for (int i = 0; i < c[N_MACH]; i++) { auto& m = g.mach[i]; f >> m.level >> m.nailed >> m.nails; m.level = std::clamp(m.level, 0, 3); if (m.level == 3 || m.nailed < 0 || m.nailed >= partsTotal(i, m.level)) m.nailed = m.nails = 0; }
+    ints(g.satchel, c[N_MAT]); ints(g.shed, c[N_MAT]); ints(g.parts_, c[N_PART]); if (ver >= 3) ints(g.pantry, c[N_FOOD]); for (int i = 0; i < c[N_MACH]; i++) { auto& m = g.mach[i]; f >> m.level >> m.nailed >> m.nails; m.level = std::clamp(m.level, 0, 3); if (m.level == 3 || m.nailed < 0 || m.nailed >= partsTotal(i, m.level)) m.nailed = m.nails = 0; }
     size_t m = 0; f >> m; for (size_t i = 0; i < m; i++) { f >> x; if (i < g.loot.size()) g.loot[i].open = x; } std::string s, end; f >> s >> end; const int N = c[N_FOG], off = (FOG_N - N) / 2; if (end != "END" || int(s.size()) != N * N) return false; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) g.fog[size_t((j + off) * FOG_N + i + off)] = uint8_t(s[size_t(j * N + i)] - '0'); // the old map sits in the middle of the new one
     g.coinShow = float(g.coins); if (ver < 3 && g.sel == 4) g.sel = SLOTS; g.sel = std::clamp(g.sel, 0, SLOTS); if (g.sel < SLOTS && g.sel >= g.slots()) g.sel = 0; if (g.hp <= 0) g.hp = 50; g.hasSave = true; g.p.y = std::max(g.p.y, W.height(g.p.x, g.p.z)); for (auto& l : g.lings) l.p.y = std::max(l.p.y, W.height(l.p.x, l.p.z));
     if (ver < 3) {
         if (ver == 1 && g.quest > 9) g.quest += 2; // two goals were added in the middle, then two more after the eleventh and three near the end
         if (g.quest >= 11) { int q = g.quest; g.questHad = q >= 15 ? q + 5 : q >= 14 ? q + 4 : q + 2; g.quest = 11; } g.won = false;
         CopyFileA(SAVE, "gloamherd_before_far_lands.save", TRUE); g.toast("New: four far lands, eleven more creatures, a workbench and machines"); g.toast("Your creatures now stay full much longer"); }
+    if (ver == 3) CopyFileA(SAVE, "gloamherd_before_new_land.save", TRUE);
+    if (ver < 4) g.toast("New: buy land for 16 more plots. Look for the big signs at your fence");
     *this = g; for (int i = 0; i < PLOTS; i++) refreshGarden(i); for (auto& n_ : W.nodes) n_.hp = MAT[n_.mat].hits, n_.back = n_.shake = 0; for (auto& q : W.plants) if (q.plot >= 0) { q.growth = 1; for (float& r : q.ripe) r = .5f; } return true;
 }

@@ -342,6 +342,8 @@ void props() {
     for (int k = 0; k < 2; k++) { Builder b(g_mesh[k ? ME_PLANT_PEAR : ME_PLANT_TREE], uint32_t(82 + k)); b.mt(M_BARK).col(BARK); b.tube(bend({0, -.3f, 0}, {k ? -.3f : .3f, 1.2f, 0}, {0, 2.2f, 0}, 6), [](float t) { return .2f * (1 - t) + .08f; }, 8, .7f); b.mt(M_LEAF).col({1, 1, 1}); if (k) b.canopy({0, 3.0f, 0}, {.95f, 1.25f, .95f}, 60, .42f, {0, 2.6f, 0}); else { b.canopy({0, 2.75f, 0}, {1.35f, .72f, 1.35f}, 62, .44f, {0, 2.3f, 0}); } }
     // What two creatures turn into while they combine. The shader makes it wobble; the drop has no face.
     { Builder b(g_mesh[ME_GOO]); b.mt(M_GOO).col({1, 1, 1}); b.lathe(profile({{0, 0}, {.42f, 0}, {.66f, .15f}, {.68f, .42f}, {.52f, .72f}, {.27f, .90f}, {0, .95f}}, 30), 48, true); }
+    { Builder b(g_mesh[ME_EGG]); b.mt(M_FRUIT).col({1, 1, 1}); b.lathe(profile({{0, 0}, {.20f, .015f}, {.38f, .16f}, {.42f, .38f}, {.34f, .66f}, {.19f, .87f}, {0, .95f}}, 26), 36, true); // tinted with the baby's colour, spots a shade darker
+      b.col({.42f, .42f, .46f}); for (int k = 0; k < 15; k++) { float y = .14f + .70f * hashf(k, 3), an = k * 2.399f, r = .415f * sqrtf(std::max(.05f, 1 - powf(fabsf(y - .38f) / (y > .38f ? .60f : .42f), 2.2f))), z = .045f + .05f * hashf(k, 8); b.ball({cosf(an) * (r - .035f), y, sinf(an) * (r - .035f)}, {z, z, z}, 12, 8); } }
     { Builder b(g_mesh[ME_GOO_DROP]); b.mt(M_GOO).col({1, 1, 1}); b.ball({0, 0, 0}, {.5f, .5f, .5f}, 22, 14); for (auto& v : b.m.v) v.uv.x = 1; }
     { Builder b(g_mesh[ME_COIN]); b.mt(M_BRASS).col({.75f, .50f, .14f}); b.T = rotX(PI / 2); b.lathe({{0, -.02f}, {.13f, -.02f}, {.15f, 0}, {.13f, .02f}, {0, .02f}}, 18); }
 }

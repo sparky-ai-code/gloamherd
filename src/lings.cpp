@@ -15,6 +15,12 @@ bool Game::train(int sp) {
     for (auto& l : lings) if (l.sp == sp && l.tame) l.happy = 4, l.sqv = 5, burst(l.p + vec3{0, .8f, 0}, PT_SPARK, 14, c4(GOLD), 4, .22f, 1, 3);
     return true;
 }
+// A spot in the pen a few steps from the player that the pen's own sign does not hide.
+vec3 Game::stageSpot(int i) const {
+    vec3 c0 = W.plot[i].c, at = c0, sign = W.plot[i].plaque - p; sign.y = 0; float best = 1e9f;
+    for (int gx = -3; gx <= 3; gx++) for (int gz = -3; gz <= 3; gz++) { vec3 q = c0 + vec3{gx * 1.3f, 0, gz * 1.3f}, k = q - p; k.y = 0; float d = std::max(.1f, len(k)); vec3 n = k * (1 / d); float along = dot(sign, n), off = len(sign - n * along), score = fabsf(d - 7.5f) + .15f * dist2d(q, c0) + (along > 0 && along < d ? 9 * sat((2.4f - off) / 2.4f) * std::min(1.f, 3 / std::max(1.f, along)) : 0); if (score < best) best = score, at = q; }
+    at.y = W.height(at.x, at.z); return at;
+}
 bool Game::combine(int i, int a, int b) {
     int out = mixOf(a, b); if (out < 0 || owned(a) < 1 || owned(b) < 1) { sfx(S_ERROR); return false; } int c = mixCost(out);
     if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
@@ -22,16 +28,51 @@ bool Game::combine(int i, int a, int b) {
     auto find = [&](int sp) -> Ling* { Ling* far_ = nullptr; for (auto& l : lings) if (l.tame && !l.dead && l.born <= 0 && l.sp == sp && l.pen >= 0) { if (l.pen == i) return &l; far_ = &l; } for (auto& s : bag) if (s.n > 0 && s.id == ItemId{K_LING, int8_t(sp)}) return nullptr; return far_; };
     Ling* la = find(a); Ling* lb = find(b); int room = penCap(i) - penCount(i) + (la && la->pen == i) + (lb && lb->pen == i); if (room < 1) { sfx(S_ERROR); say("This pen is full"); return false; }
     // The new creature exists from now on, so a save in the middle cannot lose it. Until born runs out it is shown as its parents, then as goo.
-    // Where: a spot in the pen a few steps from the player that the pen's own sign does not hide.
-    vec3 c0 = W.plot[i].c, at = c0, sign = W.plot[i].plaque - p; sign.y = 0; float best = 1e9f;
-    for (int gx = -3; gx <= 3; gx++) for (int gz = -3; gz <= 3; gz++) { vec3 q = c0 + vec3{gx * 1.3f, 0, gz * 1.3f}, k = q - p; k.y = 0; float d = std::max(.1f, len(k)); vec3 n = k * (1 / d); float along = dot(sign, n), off = len(sign - n * along), score = fabsf(d - 7.5f) + .15f * dist2d(q, c0) + (along > 0 && along < d ? 9 * sat((2.4f - off) / 2.4f) * std::min(1.f, 3 / std::max(1.f, along)) : 0); if (score < best) best = score, at = q; }
-    at.y = W.height(at.x, at.z); vec3 side = p - at; side.y = 0; vec3 across = norm(vec3{side.z, 0, -side.x}); watchAt = at; watch = 1.4f;
+    vec3 at = stageSpot(i); vec3 side = p - at; side.y = 0; vec3 across = norm(vec3{side.z, 0, -side.x}); watchAt = at; watch = 1.4f;
     auto take = [&](Ling* l, int sp, vec3& from, float& build) {
         if (l && l->pen == i) from = l->p; else from = at + across * (sp == a ? -4.5f : 4.5f) + vec3{0, 3, 0}; build = 1;
         if (l) { l->dead = true; build = l->build; } else for (auto& s : bag) if (s.n > 0 && s.id == ItemId{K_LING, int8_t(sp)}) { s.n--; if (!s.builds.empty()) build = s.builds.back(), s.builds.pop_back(); break; } };
     Ling l; l.sp = out; l.mixA = a; l.mixB = b; take(la, a, l.fromA, l.buildA); take(lb, b, l.fromB, l.buildB); coins -= c; tot.combined++;
     l.build = clampf((l.buildA + l.buildB) / 2 * R.f(.9f, 1.15f), .6f, 1.9f); l.tame = true; l.pen = i; l.p = at; l.born = MIX_SECONDS; l.seed = R.f(); l.hunger = .6f; l.yaw = atan2f(p.x - at.x, p.z - at.z); l.first = !met[out]; met[out] = true; lings.push_back(l);
     sfx(S_CHIRP, .8f, 1.1f); sfx(S_CHIRP, .7f, .8f); save(); return true;
+}
+// ---- Breeding: two grown creatures of one kind in the same pen. They stay, and an egg hatches between them.
+int Game::grownIn(int i, int sp) const { int n = 0; for (auto& l : lings) n += l.tame && !l.dead && l.born <= 0 && l.young <= 0 && l.pen == i && l.sp == sp; return n; }
+bool Game::breed(int i, int sp) {
+    if (plot[i].type != P_PEN || grownIn(i, sp) < 2) { sfx(S_ERROR); say("It takes two grown ones in this pen"); return false; }
+    for (auto& l : lings) if (l.pen == i && l.born > 0) { sfx(S_ERROR); say("One at a time"); return false; }
+    if (penCount(i) >= penCap(i)) { sfx(S_ERROR); say("This pen is full"); return false; }
+    int c = breedCost(sp); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    const Ling *a = nullptr, *b = nullptr; for (auto& l : lings) if (l.tame && !l.dead && l.born <= 0 && l.young <= 0 && l.pen == i && l.sp == sp) { if (!a || l.build > a->build) b = a, a = &l; else if (!b || l.build > b->build) b = &l; } // the two biggest
+    // Like a combined creature it exists from the first moment, so a save in the middle cannot lose it.
+    Ling l; l.bred = true; l.sp = l.mixA = l.mixB = sp; l.mom = a->seed; l.dad = b->seed; l.buildA = a->build; l.buildB = b->build; l.build = clampf((a->build + b->build) / 2 * R.f(.9f, 1.15f), .6f, 1.9f);
+    coins -= c; l.tame = true; l.pen = i; l.p = stageSpot(i); l.born = EGG_SECONDS; l.seed = R.f(); l.hunger = .6f; l.yaw = atan2f(p.x - l.p.x, p.z - l.p.z); watchAt = l.p; watch = 1.4f; lings.push_back(l);
+    sfx(S_CHIRP, .8f, 1.15f); sfx(S_CHIRP, .7f, .85f); save(); return true;
+}
+void Game::updateEgg(Ling& l, float dt) {
+    const SpeciesDef& S = SP[l.sp]; float was = EGG_SECONDS - l.born; l.born -= dt; float e = EGG_SECONDS - l.born, near_ = sat(1 - dist2d(l.p, p) / 45), z = S.size * (l.buildA + l.buildB) * .5f; auto passed = [&](float t) { return was < t && e >= t; };
+    const vec4 HEART{.95f, .28f, .36f, .95f}; vec3 toYou{sinf(l.yaw), 0, cosf(l.yaw)}, across{toYou.z, 0, -toYou.x};
+    for (auto& o : lings) if (&o != &l && o.pen == l.pen && o.born <= 0 && !o.dead) {
+        float k = o.sp != l.sp ? 0.f : o.seed == l.mom ? -1.f : o.seed == l.dad ? 1.f : 0.f;
+        if (k == 0) { vec3 d = o.p - l.p; d.y = 0; float n = len(d), keep = z * 2.1f + 1.2f + o.size(); if (n < keep) o.p += (n > .05f ? d * (1 / n) : toYou * -1) * (std::min(keep - n, 1.f) * 5 * dt); continue; }
+        // The parents walk up, nuzzle, then make room and look at the egg.
+        float gap = e < EGG_LAID ? z * .56f : z * .62f + .62f, lean = e > EGG_MEET && e < EGG_LAID ? sinf((e - EGG_MEET) * 9) * .07f * z : 0; vec3 to = l.p + across * (k * gap + lean) - toYou * (e < EGG_LAID ? 0 : .25f); vec3 d = to - o.p; d.y = 0; float n = len(d), stepLen = std::min(n, (2.2f + n * 1.4f) * dt); if (n > 1e-3f) o.p += d * (stepLen / n);
+        o.v.x = o.v.z = 0; o.noPull = std::max(o.noPull, .2f); o.act = std::max(o.act, .6f); o.order = 0; o.under = 0; o.dig = false; o.happy = std::max(o.happy, 1.f); vec3 look = n > .5f ? d : across * -k + toYou * .35f; o.yaw += wrapAngle(atan2f(look.x, look.z) - o.yaw) * damp(9, dt); if (n > .4f && o.ground && !S.floats) o.v.y = 3.f, o.ground = false;
+    }
+    if (e > EGG_MEET && e < EGG_LAID) { l.beat -= dt; if (l.beat <= 0) { l.beat = .34f; burst(l.p + vec3{0, z * 1.1f, 0}, PT_HEART, 3, HEART, 1.5f, .24f, 1.4f, -1.3f, false); sfx(S_CHIRP, .5f * near_, R.f(.9f, 1.3f)); } }
+    if (passed(EGG_LAID)) { l.sq = .6f; l.sqv = 6; sfx(S_POP, near_, .8f); sfx(S_HAPPY, .8f * near_); burst(l.p + vec3{0, .4f, 0}, PT_HEART, 9, HEART, 2.4f, .26f, 1.5f, -1.2f, false); burst(l.p + vec3{0, .3f, 0}, PT_SMOKE, 8, {.8f, .75f, .65f, .5f}, 2, .7f, .7f, 0, false); }
+    if (e > EGG_LAID + .7f) { float t = sat((e - EGG_LAID - .7f) / (EGG_SHAKE - EGG_LAID - .7f)); l.beat -= dt; if (l.beat <= 0) { l.beat = e > EGG_SHAKE ? .11f : mix(.75f, .26f, t); l.sqv += R.f() < .5f ? -5 - 3 * t : 5 + 3 * t; l.flat = R.f() < .5f ? -1.f : 1.f; sfx(S_POP, (.25f + .3f * t) * near_, 1.25f + .5f * t); if (t > .5f) burst(l.p + vec3{0, .5f, 0}, PT_SPARK, 3, c4(bright(S.rubyCol)), 2.4f, .16f, .6f, 5); } }
+    l.sqv += (1 - l.sq) * 260 * dt; l.sqv -= l.sqv * damp(6, dt); l.sq = clampf(l.sq + l.sqv * dt, .55f, 1.5f); l.grow = .3f;
+    if (l.born > 0) return;
+    l.born = 0; l.young = CHILDHOOD; l.act = 3; l.happy = 8; l.timer = .8f; l.sq = 1.4f; l.sqv = 0; l.flat = 1; l.v = {0, 5.5f, 0}; l.ground = false; l.grow = .5f;
+    burst(l.p + vec3{0, .4f, 0}, PT_GLOW, 26, c4(mix(S.color, {1, 1, 1}, .55f)), 5, .15f, .9f, 9, false); burst(l.p + vec3{0, .5f, 0}, PT_SPARK, 34, c4(bright(S.rubyCol)), 6, .28f, 1.2f, 3); burst(l.p + vec3{0, .8f, 0}, PT_HEART, 10, HEART, 2.6f, .26f, 1.7f, -1.2f, false);
+    banner = 5; bannerIn = 0; bannerA = std::string("A baby ") + S.name + "!"; bannerB = l.build > 1.3f ? "It will grow up big" : "It grows up in a few minutes"; sfx(S_POP, 1, 1.1f); sfx(S_QUEST, .8f); sfx(S_HAPPY); sfx(S_CHIRP, 1, 1.5f);
+}
+void Game::drawEgg(Scene& s, const Ling& l) {
+    float e = EGG_SECONDS - l.born; if (e < EGG_LAID) return; const SpeciesDef& S = SP[l.sp]; float t = sat((e - EGG_LAID - .7f) / (EGG_SHAKE - EGG_LAID - .7f)), sw = sat((e - EGG_SHAKE) / (EGG_SECONDS - EGG_SHAKE)), z = (.26f + .78f * S.size * l.build) * smooth(EGG_LAID - .1f, EGG_LAID + .25f, e), h = z * l.sq, w = z / sqrtf(l.sq);
+    vec3 across{cosf(l.yaw), 0, -sinf(l.yaw)}, o = l.p + across * ((l.sq - 1) * l.flat * .22f + sinf(time * 70) * .035f * sw); o.y += std::max(0.f, l.sq - 1) * .35f;
+    s.add(ME_EGG, o, l.yaw + .5f * (l.sq - 1) * l.flat, {w, h, w}, mix(S.color, {1, 1, 1}, .10f)); s.discs.push_back({l.p, w * .62f, 4, {0, 0, 0, .5f}, 0});
+    s.lights.push_back({l.p + vec3{sinf(l.yaw) * z, z, cosf(l.yaw) * z}, 5, bright(S.rubyCol) * (.12f + .35f * t + 1.8f * sw * sw)}); if (sw > 0) s.glow.push_back({o + vec3{0, h * .5f, 0}, w * (.9f + 1.2f * sw), c4(bright(S.rubyCol), .5f * sw), PT_GLOW, 0});
 }
 // ---- Combining, stage by stage: run together, squish, blob about, swell, pop.
 void Game::updateMix(Ling& l, float dt) {
@@ -90,7 +131,7 @@ void Game::updateLings(float dt) {
         float dp = dist2d(l.p, p); if (!l.tame && dp > 175) { l.dead = true; continue; }
         if (l.tame && l.pen < 0 && dp > 260) continue; // resting far away
         const bool penned = l.pen >= 0; const PenMood pm = penned ? mood[l.pen] : PenMood(); const int lv = l.tame ? level[l.sp] : 0; const float power = GIFT[l.sp].val[lv];
-        if (l.born > 0) { updateMix(l, dt); if (l.born > 0) continue; }
+        if (l.born > 0) { if (l.bred) updateEgg(l, dt); else updateMix(l, dt); if (l.born > 0) continue; } l.young = std::max(0.f, l.young - dt);
         l.happy -= dt; l.sucked -= dt; l.startle -= dt; l.noPull -= dt; l.timer -= dt; l.act -= dt; l.order -= dt; l.blink -= dt; if (l.blink < -R.f(2, 6)) l.blink = .16f;
         l.fat = std::max(0.f, l.fat - dt * .02f);
         const bool music = penned && plot[l.pen].up[PU_MUSIC]; const float appetite = l.sp == MUNCHLING ? 3.f : l.sp == SNOOZLING && l.tame ? 1 / power : 1.f;
@@ -245,7 +286,7 @@ void Game::updateLings(float dt) {
     if (spawnT <= 0) {
         spawnT = .4f; int wild = 0; for (auto& l : lings) wild += !l.tame && dist2d(l.p, p) < 120;
         for (int t = 0; t < 6 && wild < 13; t++) {
-            float an = R.f(0, TAU), d = R.f(time < 2 ? 14.f : 38.f, 100); vec3 q{p.x + cosf(an) * d, 0, p.z + sinf(an) * d}; if (fabsf(q.x) > HALF_WORLD - 28 || fabsf(q.z) > HALF_WORLD - 28 || W.atRanch(q.x, q.z, 10)) continue;
+            float an = R.f(0, TAU), d = R.f(time < 2 ? 14.f : 38.f, 100); vec3 q{p.x + cosf(an) * d, 0, p.z + sinf(an) * d}; if (fabsf(q.x) > HALF_WORLD - 28 || fabsf(q.z) > HALF_WORLD - 28 || atRanch(q.x, q.z, 10)) continue;
             q.y = W.height(q.x, q.z); if (q.y < .8f) continue; int b = W.biome(q.x, q.z), s = -1, c = 0; for (int i = 0; i < SPECIES; i++) if (SP[i].wild && SP[i].biome == b && R.i(++c) == 0) s = i; if (s < 0) continue;
             bool bad = dist2d(q, W.arena[b]) < 30; for (auto& k : W.pools) bad = bad || hypotf(k.x - q.x, k.z - q.z) < k.r + 2; if (bad) continue;
             int grp = 1 + R.i(3); for (int g = 0; g < grp; g++) { Ling l; l.sp = s; l.p = q + vec3{R.f(-2.5f, 2.5f), 0, R.f(-2.5f, 2.5f)}; l.p.y = W.height(l.p.x, l.p.z); l.yaw = R.f(0, TAU); l.seed = R.f(); l.timer = R.f(0, 2); lings.push_back(l); wild++; }

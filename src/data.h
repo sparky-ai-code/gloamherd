@@ -125,6 +125,8 @@ inline int mixOf(int a, int b) { // -1 when nothing comes of it
     return -1;
 }
 inline int mixCost(int out) { return out == COMETLING ? 2500 : 60 + 6 * SP[out].rubyValue; }
+// Always well above the most a creature can sell for (about twice its value), so breeding buys company, not profit.
+inline int breedCost(int sp) { return 1000 + 25 * SP[sp].lingValue; }
 inline int trainCost(int sp, int level) { const float k[3] = {1, 2.4f, 5}; return int((60 + 9 * SP[sp].rubyValue) * k[level] / 10) * 10; }
 struct BiomeDef {
     const char *name, *sub; float cx, cz;
@@ -170,15 +172,19 @@ inline const BossDef BOSS[BIOMES] = {
     {"The Thorn Duchess", "Gardens ripen 40% faster", 2400, {.80f, .26f, .46f}, {.30f, .06f, .15f}, 2.9f, 19, A_VOLLEY | A_SUMMON | A_RING, 1500},
     {"The Bogmother", "Raw materials come loose in pairs", 4200, {.26f, .36f, .12f}, {.09f, .13f, .04f}, 3.4f, 23, A_SLAM | A_VOLLEY | A_SUMMON, 2400},
 };
-struct PenUpgrade { const char *name, *desc; int cost; };
-enum { PU_TWIN, PU_ROOM, PU_FEEDER, PU_COLLECT, PU_MUSIC, PU_SILO, PEN_UPGRADES };
+// Land beside the yard, sold one field at a time. The price depends on how many you already have, not on which one you pick.
+inline const char* const FIELD_NAME[4] = {"Northwest field", "Northeast field", "Southwest field", "Southeast field"};
+inline const int FIELD_COST[4] = {800, 2000, 4000, 7000};
+struct PenUpgrade { const char *name, *desc; int cost, needs = -1; }; // needs: another upgrade that has to come first
+enum { PU_TWIN, PU_ROOM, PU_FEEDER, PU_COLLECT, PU_MUSIC, PU_SILO, PU_HUGE, PEN_UPGRADES };
 inline const PenUpgrade PEN_UP[PEN_UPGRADES] = {
     {"Twin Rubies", "Double the rubies, every time", 450},
     {"Bigger Pen", "Room for 12 instead of 6", 300},
     {"Auto Feeder", "Holds 60 food, feeds them for you", 380},
     {"Ruby Collector", "Gathers rubies into a chest", 420},
     {"Music Box", "They make rubies 40% faster", 520},
-    {"Giant Feeder", "Holds 400 food, enough for days", 900},
+    {"Giant Feeder", "Holds 400 food, enough for days", 900, PU_FEEDER},
+    {"Giant Pen", "Room for 20", 1100, PU_ROOM},
 };
 enum { GU_SOIL, GU_WATER, GU_ROOTS, GARDEN_UPGRADES };
 inline const PenUpgrade GARDEN_UP[GARDEN_UPGRADES] = {
@@ -232,7 +238,7 @@ inline int partsFor(int m, int level, int part) { int n = 0; for (auto& q : MACH
 inline int partsTotal(int m, int level) { int n = 0; for (int p = 0; p < PARTS; p++) n += partsFor(m, level, p); return n; }
 inline int partAt(int m, int level, int k) { for (int p = 0; p < PARTS; p++) { int n = partsFor(m, level, p); if (k < n) return p; k -= n; } return -1; } // the k-th part to nail on
 constexpr int SATCHEL = 80, NAILS = 2, STEW_FOODS = 3;
-constexpr int PLOTS = 8, SLOTS = 6; // four bag slots to begin with, two more from the workshop
+constexpr int YARD_PLOTS = 8, FIELDS = 4, FIELD_PLOTS = 4, PLOTS = YARD_PLOTS + FIELDS * FIELD_PLOTS, SLOTS = 6; // four bag slots to begin with, two more from the workshop
 constexpr float PEN_HALF = 7.f;
 constexpr float DAY_SECONDS = 14 * 60.f;
 // A meal keeps a creature busy until HUNGER_EAT, about six minutes. Until then it drops a ruby every RUBY_SECONDS.

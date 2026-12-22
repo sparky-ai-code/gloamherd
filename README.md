@@ -23,7 +23,7 @@ It needs Windows 10 or 11 and a graphics chip with OpenGL 4.3.
 
 - 30 creatures with their own food, behaviour and gift. Twelve of them only exist by combining two others.
 - Ten lands with their own weather, dangers and boss: meadow, shore, crystal, lava, darkness, highland, snow, desert, blossom and swamp.
-- Pens, gardens, upgrades and a day and night cycle. If you die, you lose what you carried.
+- Pens, gardens, breeding, upgrades, fields to buy and a day and night cycle. If you die, you lose what you carried.
 - Machines you build with your own hands: gather raw materials, saw, twist, stir, melt and hammer them into parts, then nail the parts together.
 
 ![New creatures](pictures/new_creatures.jpg)

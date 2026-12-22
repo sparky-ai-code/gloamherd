@@ -164,13 +164,17 @@ void World::generate() {
         if (d < 3) o[3] = std::max<uint8_t>(o[3], uint8_t(150 * smooth(3, -4, d)));
     });
     const float px[4] = {-43, -23, 23, 43};
-    for (int i = 0; i < PLOTS; i++) {
+    for (int i = 0; i < YARD_PLOTS; i++) {
         float z = i < 4 ? -17.f : 14.f;
         plot[i].c = {px[i % 4], 4, z};
         plot[i].plaque = {px[i % 4] + (px[i % 4] < 0 ? 5.f : -5.f), 4, z + (i < 4 ? 8.3f : -8.3f)};
         blend(px[i % 4], z, 10, [&](float x, float zz, float&, uint8_t* o) {
             if (fabsf(x - plot[i].c.x) < 8.2f && fabsf(zz - z) < 8.2f) o[3] = 255;
         });
+    }
+    for (int f = 0; f < FIELDS; f++) { // two rows of two plots with a lane between them
+        float sx = f % 2 ? 1.f : -1.f, sz = f / 2 ? 1.f : -1.f; field[f] = {{33 * sx, 4, 59 * sz}, {33 * sx, 4, 36.6f * sz}};
+        for (int k = 0; k < FIELD_PLOTS; k++) { bool far_ = k / 2; float x = (k % 2 ? 43 : 23) * sx, z = (far_ ? 71.5f : 49.f) * sz, side = far_ ? -sz : sz; plot[YARD_PLOTS + f * FIELD_PLOTS + k] = {{x, 4, z}, {x + (k % 2 ? -5.f : 5.f) * sx, 4, z + side * 8.3f}}; }
     }
     bench = {-11.5f, 4, -9.5f}; { const float mx[MACHINES] = {-44, -30, -16, 16, 30, 44}; for (int i = 0; i < MACHINES; i++) { pad[i] = {mx[i], 4, 30}; blend(mx[i], 30, 6, [&](float x, float z, float&, uint8_t* o) { float d = hypotf(x - mx[i], z - 30.f); if (d < 4.4f) o[3] = 255; o[2] = std::max(o[2], uint8_t(215 * smooth(4.4f, 2.6f, d))); }); } }
     house = {0, 4, -24}; market = {-8.5f, 4, 15}; shop = {8.5f, 4, 15}; mill = {13.5f, 4, -33};
@@ -201,7 +205,7 @@ void World::generate() {
     carve(LAVA, CINDER, 15, 7, 15);
     carve(TOXIC, VIOLET, 12, 6, 11);
     carve(ICE, FROST, 9, 11, 24); carve(QUICKSAND, DUNES, 11, 5, 9);
-    placeProps(); placeNodes();
+    placeProps(); placeNodes(); layFields();
     landCells = 0; for (int j = 0; j < FOG_N; j++) for (int i = 0; i < FOG_N; i++) landCells += height((i + .5f) * FOG_CELL - HALF_WORLD, (j + .5f) * FOG_CELL - HALF_WORLD) > -4;
 }
 
@@ -218,7 +222,7 @@ void World::placeProps() {
     for (float gz = -HALF_WORLD + 8; gz < HALF_WORLD - 8; gz += step) for (float gx = -HALF_WORLD + 8; gx < HALF_WORLD - 8; gx += step) {
         float x = gx + r.f(0, step), z = gz + r.f(0, step), roll = r.f(), yaw = r.f(0, TAU), v = r.f();
         float y = height(x, z);
-        if (y < -4 || atRanch(x, z, 4)) continue;
+        if (y < -4 || inYard(x, z, 4)) continue;
         Biome b = biome(x, z);
         vec3 n = normal(x, z);
         float cl = fbm(x * .02f, z * .02f, 2, 0, 91); // groves vs clearings
@@ -245,7 +249,7 @@ void World::placeProps() {
             else if (pick(.006f)) rock(v < .5f ? ME_ROCK_A : ME_ROCK_B, r.f(.4f, 1.7f));
             else if (pick(.17f)) put(ME_FLOWER, p, yaw, r.f(.7f, 1.3f), v < .33f ? vec3{.86f, .82f, .74f} : v < .66f ? vec3{.86f, .32f, .50f} : vec3{.92f, .60f, .14f});
             else if (flat && pick(.0035f)) put(ME_DANDELION, p, yaw, r.f(.8f, 1.3f));
-            else if (flat && pick(.004f) && !atRanch(x, z, 35)) { put(ME_BRAMBLE, p, yaw, r.f(.9f, 1.4f)); spikes.push_back({{x, y, z}, 1.35f, 9}); }
+            else if (flat && pick(.004f) && !inYard(x, z, 35)) { put(ME_BRAMBLE, p, yaw, r.f(.9f, 1.4f)); spikes.push_back({{x, y, z}, 1.35f, 9}); }
             else if (pick(.02f)) put(ME_FERN, p, yaw, r.f(.6f, 1.1f), {.13f, .27f, .10f});
             break;
         case SHORE:
@@ -342,7 +346,7 @@ void World::placeProps() {
         for (int t = 0, made = 0; t < 6000 && made < want; t++) {
             float spread = b == MEADOW ? 210.f : s > PUFFPEAR ? 235.f : 175.f;
             float x = BI[b].cx + r.f(-spread, spread), z = BI[b].cz + r.f(-spread, spread), y = height(x, z);
-            if (biome(x, z) != b || y < 1.f || normal(x, z).y < .88f || path(x, z) > .02f || atRanch(x, z, 6) || inPool(x, z, 4) || inArena(x, z, 30)) continue;
+            if (biome(x, z) != b || y < 1.f || normal(x, z).y < .88f || path(x, z) > .02f || inYard(x, z, 6) || inPool(x, z, 4) || inArena(x, z, 30)) continue;
             bool ok = true;
             near(x, z, [&](const Collider& c) { ok = ok && hypotf(c.x - x, c.z - z) > c.r + 2.6f; });
             for (auto& o : plants) ok = ok && dist2d(o.p, {x, 0, z}) > 9;
@@ -374,30 +378,31 @@ void World::placeProps() {
     for (float x = -3.6f; x <= 3.7f; x += 1.8f) for (float z = -3; z <= 2.5f; z += 1.8f) addCollider(house.x + x, house.z + z, 1.2f, house.y + 6);
     for (float x = -1.8f; x <= 1.9f; x += 1.2f) addCollider(market.x + x, market.z, .9f, market.y + 3), addCollider(shop.x + x, shop.z, .9f, shop.y + 3);
     addCollider(mill.x, mill.z, 2.4f, mill.y + 12);
-    for (int i = 0; i < PLOTS; i++) put(ME_PLAQUE, plot[i].plaque, i < 4 ? 0 : PI, 1), addCollider(plot[i].plaque.x, plot[i].plaque.z, .25f, 5.5f);
+    for (int i = 0; i < YARD_PLOTS; i++) put(ME_PLAQUE, plot[i].plaque, i < 4 ? 0 : PI, 1), addCollider(plot[i].plaque.x, plot[i].plaque.z, .25f, 5.5f);
     auto lamp = [&](float x, float z) { float y = height(x, z); put(ME_LAMP, {x, y, z}, x < 0 ? PI / 2 : -PI / 2, 1); addCollider(x, z, .2f, y + 3); glows.push_back({{x, y + 2.7f, z}, {1.55f, .84f, .32f}, 13, true}); };
     lamp(-5, -8); lamp(5, -8); lamp(-5, 8); lamp(5, 8); lamp(-33, 4.2f); lamp(33, 4.2f); lamp(-33, -7.2f); lamp(33, -7.2f); lamp(-58, -5); lamp(58, -5); lamp(5, 36); lamp(-3, 24);
     lamp(-120, -16); lamp(-205, -12); lamp(115, 9); lamp(200, 5); lamp(-15, 105); lamp(8, 178); lamp(90, -78); lamp(38, -135); lamp(-37, 25); lamp(37, 25);
     for (vec2 a : {vec2{-300, 146}, vec2{-408, 230}, vec2{-524, 322}, vec2{204, 104}, vec2{296, 182}, vec2{408, 254}, vec2{524, 326}, vec2{-524, -106}, vec2{-634, -184}, vec2{-740, -220}, vec2{-90, -396}, vec2{-60, -470}}) lamp(a.x, a.y);
-    for (float x = -60; x < 60; x += 3) { if (fabsf(x + 1.5f) > 5) put(ME_FENCE, {x + 1.5f, 4, 38}, 0, 1); put(ME_FENCE, {x + 1.5f, 4, -38}, 0, 1); }
+    for (float x = -60; x < 60; x += 3) { if (fabsf(fabsf(x + 1.5f) - 33) < 3) continue; if (fabsf(x + 1.5f) > 5) put(ME_FENCE, {x + 1.5f, 4, 38}, 0, 1); put(ME_FENCE, {x + 1.5f, 4, -38}, 0, 1); } // the gaps are gates to the fields
     for (float z = -38; z < 38; z += 3) if (fabsf(z + 3.5f) > 6) put(ME_FENCE, {-60, 4, z + 1.5f}, PI / 2, 1), put(ME_FENCE, {60, 4, z + 1.5f}, PI / 2, 1);
     const vec2 yard[] = {{-52, -32}, {54, -31}, {-54, 31}, {53, 32}, {-9, -34}, {28, -33}};
     for (vec2 t : yard) { put(hashf(int(t.x), 1) < .5f ? ME_TREE_A : ME_TREE_B, {t.x, 3.9f, t.y}, t.x, 1.05f, hashf(int(t.x), 2) < .3f ? vec3{.62f, .27f, .36f} : vec3{.16f, .28f, .09f}); addCollider(t.x, t.y, .5f, 10); }
 
-    for (auto& [key, list] : cells) {
-        PropRange pr{key.first, 0, 0, 0, 0, uint32_t(props.size()), uint32_t(list.size())};
+    for (auto& [key, list] : cells) addRange(key.first, list);
+}
+void World::addRange(int mesh, const std::vector<Instance>& list) {
+        PropRange pr{mesh, 0, 0, 0, 0, uint32_t(props.size()), uint32_t(list.size())};
         float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f, ys = 0, sm = 0;
         for (auto& i : list) { x0 = std::min(x0, i.pos.x); x1 = std::max(x1, i.pos.x); z0 = std::min(z0, i.pos.z); z1 = std::max(z1, i.pos.z); ys += i.pos.y; sm = std::max({sm, i.scale.x, i.scale.y}); props.push_back(i); }
-        pr.x = (x0 + x1) / 2; pr.z = (z0 + z1) / 2; pr.y = ys / list.size(); pr.r = hypotf(x1 - x0, z1 - z0) / 2 + g_mesh[key.first].radius * sm;
+        pr.x = (x0 + x1) / 2; pr.z = (z0 + z1) / 2; pr.y = ys / list.size(); pr.r = hypotf(x1 - x0, z1 - z0) / 2 + g_mesh[mesh].radius * sm;
         ranges.push_back(pr);
-    }
 }
 
 // Raw materials: every land has its own three kinds, and the road never runs over them.
 void World::placeNodes() {
     Rng r(3131);
     auto fits = [&](float x, float z, float gap) {
-        if (height(x, z) < .8f || normal(x, z).y < .84f || path(x, z) > .02f || atRanch(x, z, 5)) return false;
+        if (height(x, z) < .8f || normal(x, z).y < .84f || path(x, z) > .02f || inYard(x, z, 5)) return false;
         for (auto& a : arena) if (dist2d(a, {x, 0, z}) < 30) return false;
         for (auto& p : pools) if (hypotf(p.x - x, p.z - z) < p.r + 3) return false;
         for (auto& n : nodes) if (hypotf(n.p.x - x, n.p.z - z) < gap) return false;
@@ -409,4 +414,36 @@ void World::placeNodes() {
         if (biome(x, z) == b && fits(x, z, 12)) put(m, x, z), made++; }
     // The first ones lie close to home.
     for (int m : {MT_WOOD, MT_WOOD, MT_WOOD, MT_FIBRE, MT_FIBRE, MT_FIBRE, MT_STONE, MT_STONE}) for (int t = 0; t < 400; t++) { float a = r.f(0, TAU), d = r.f(75, 125), x = cosf(a) * d, z = sinf(a) * d; if (fits(x, z, 7)) { put(m, x, z); break; } }
+    // Whatever stood on the fields moves to just outside them.
+    for (size_t i = 0; i < nodes.size(); i++) if (inField(nodes[i].p.x, nodes[i].p.z, 2)) for (int t = 0; t < 800; t++) { float a = r.f(0, TAU), d = r.f(75, 130), x = cosf(a) * d, z = sinf(a) * d; if (!inField(x, z, 4) && fits(x, z, 7)) { nodes[i].p = {x, height(x, z), z}; break; } }
+}
+
+// The fields come last, on top of a finished world, so everything beyond them stays exactly where it was in older saves.
+void World::layFields() {
+    const std::vector<float> was = h; const float R = 24; auto old = [&](float x, float z) { std::swap(h, const_cast<std::vector<float>&>(was)); float y = height(x, z); std::swap(h, const_cast<std::vector<float>&>(was)); return y; };
+    for (int j = 0; j < GRID; j++) for (int i = 0; i < GRID; i++) {
+        float x = i * CELL - HALF_WORLD, z = j * CELL - HALF_WORLD, d = std::max(fabsf(x) - 56, fabsf(z) - 82); if (d > R) continue;
+        size_t id = size_t(j * GRID + i); h[id] = mix(4.f, h[id], smooth(0, R, d)); uint8_t* o = &bioB[id * 4];
+        for (auto& f : field) if (f.has(x, z)) {
+            float sz = f.c.z > 0 ? 1.f : -1.f, lane = fabsf(z * sz - 60.2f), gate = z * sz < 61 ? fabsf(x - f.c.x) : 99.f; if (fabsf(x - f.c.x) > 17) lane = 99;
+            float w = std::min(lane, gate) + (vnoise(x * .3f, z * .3f, 0, 4) - .5f) * 1.6f; o[2] = std::max(o[2], uint8_t(235 * smooth(2.8f, 1.3f, w))); o[3] = std::max<uint8_t>(o[3], uint8_t(std::max(150.f, 255 * smooth(3.4f, 2.f, w))));
+            for (int k = YARD_PLOTS; k < PLOTS; k++) if (fabsf(x - plot[k].c.x) < 8.2f && fabsf(z - plot[k].c.z) < 8.2f) o[3] = 255;
+        }
+    }
+    auto lift = [&](float x, float z) { return fabsf(x) < 56 + R + 2 && fabsf(z) < 82 + R + 2 ? height(x, z) - old(x, z) : 0.f; };
+    auto clear = [&](auto& list, auto at) { std::erase_if(list, [&](auto& q) { return inField(at(q).x, at(q).z, 1); }); for (auto& q : list) at(q).y += lift(at(q).x, at(q).z); };
+    std::vector<Instance> all; std::swap(all, props); std::vector<PropRange> rs; std::swap(rs, ranges);
+    for (auto& g : rs) { std::vector<Instance> keep; for (uint32_t i = g.first; i < g.first + g.count; i++) { Instance q = all[i]; if (inField(q.pos.x, q.pos.z, fabsf(q.pos.z) < 38.5f ? -1.f : 1.f)) continue; q.pos.y += lift(q.pos.x, q.pos.z); keep.push_back(q); } if (!keep.empty()) addRange(g.mesh, keep); }
+    clear(plants, [](auto& q) -> vec3& { return q.p; }); clear(glows, [](auto& q) -> vec3& { return q.p; }); clear(spikes, [](auto& q) -> vec3& { return q.p; }); clear(vents, [](auto& q) -> vec3& { return q.p; });
+    for (auto& q : nodes) q.p.y += lift(q.p.x, q.p.z);
+    std::vector<Collider> cs; std::swap(cs, col); for (auto& b : buckets) b.clear(); for (auto& c : cs) if (!inField(c.x, c.z, c.z * c.z < 38 * 38 ? -1.f : 1.f)) addCollider(c.x, c.z, c.r, c.top + lift(c.x, c.z));
+    for (vec3 s : {vec3{10.5f, 0, 62}, vec3{-9.5f, 1, 58}}) { Plant p; p.sp = int(s.y); p.p = {s.x, height(s.x, s.z), s.z}; p.count = 5; for (float& f : p.ripe) f = 1.2f; plants.push_back(p); if (p.sp == 0) addCollider(s.x, s.z, .35f, p.p.y + 5); } // the first food by the south gate, beside the road now
+    std::map<int, std::vector<Instance>> add; auto put = [&](int mesh, vec3 p, float yaw, float s = 1) { add[mesh * FIELDS + (p.x > 0) + 2 * (p.z > 0)].push_back({p, yaw, {s, s, s}, hashf(int(p.x * 7), int(p.z * 7)), {1, 1, 1}, 0}); };
+    for (auto& f : field) {
+        float sx = f.c.x > 0 ? 1.f : -1.f, sz = f.c.z > 0 ? 1.f : -1.f;
+        for (float t = -19.5f; t < 21; t += 3) put(ME_FENCE, {f.c.x + t, 4, f.c.z + FIELD_HALF * sz}, 0), put(ME_FENCE, {f.c.x - FIELD_HALF, 4, f.c.z + t}, PI / 2), put(ME_FENCE, {f.c.x + FIELD_HALF, 4, f.c.z + t}, PI / 2);
+        for (vec2 a : {vec2{33 * sx, 68 * sz}, vec2{52 * sx, 60.2f * sz}, vec2{14 * sx, 60.2f * sz}}) { put(ME_LAMP, {a.x, 4, a.y}, a.x < 0 ? PI / 2 : -PI / 2); addCollider(a.x, a.y, .2f, 7); glows.push_back({{a.x, 6.7f, a.y}, {1.55f, .84f, .32f}, 13, true}); }
+    }
+    for (int i = YARD_PLOTS; i < PLOTS; i++) put(ME_PLAQUE, plot[i].plaque, plot[i].plaque.z > plot[i].c.z ? 0 : PI), addCollider(plot[i].plaque.x, plot[i].plaque.z, .25f, 5.5f);
+    for (auto& [key, list] : add) addRange(key / FIELDS, list);
 }
