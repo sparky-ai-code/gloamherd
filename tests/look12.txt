@@ -1,0 +1,23 @@
+new
+build_size 1
+hour 10.3
+coins 90000
+build 0 pen
+up 0 1
+wipe
+tp -38 -5.6 180 -8
+spawn 0 2 0
+spawn 1 2 0
+spawn 4 2 0
+wait 1
+mix 0 0 1
+wait 2.6
+shot a0_behind_sign
+wait 3
+tp -43 -10 180 -8
+hour 23
+mix 0 4 1
+wait 2.4
+shot a1_night
+wait 2.7
+shot a2_night_swell

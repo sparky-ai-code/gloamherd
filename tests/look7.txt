@@ -1,0 +1,19 @@
+new
+hour 9.8
+tp -98 -82 185 -7
+wait 1
+shot m1_pond
+hour 16.8
+tp 20 478 340 -6
+wait 1
+shot m2_sea
+hour 11
+give food 0 8
+tp -62 -2 270 -5
+wait 1
+lookling 0
+shot m3_creature
+hour 18.2
+tp 14 34 170 4
+wait 1
+shot m4_home_sunset

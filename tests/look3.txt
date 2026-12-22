@@ -1,0 +1,29 @@
+new
+hour 12
+tp -330 -410 215 3
+wait 6
+shot i1_hollow
+tp 455 -20 120 -6
+wait 1
+shot i2_cinder
+hour 10
+tp -30 470 20 -5
+wait 1
+shot i3_shore
+hour 16.5
+tp 300 -420 150 -4
+wait 3
+shot i4_highfell
+hour 12
+tp 505 -28 180 6
+boss 3
+wait 3.2
+shot i5_boss
+tp 0 5
+panel 0
+give ruby 4 6
+give ling 4 2
+tp -200 -20
+kill
+wait 3
+shot i6_dead

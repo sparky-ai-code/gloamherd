@@ -1,0 +1,26 @@
+new
+stock 50
+start 0
+shot 1_ready
+craft 0 1 2.5
+shot 2_saw
+panel 0
+wait 0.1
+craft 1 1 4
+shot 3_twist
+panel 0
+wait 0.1
+craft 4 1 4
+shot 4_stir
+panel 0
+wait 0.1
+craft 5 1 4
+shot 5_heat
+panel 0
+wait 0.1
+craft 3 1 10
+shot 6_hammer
+panel 0
+wait 0.1
+craft 0 1
+shot 7_done

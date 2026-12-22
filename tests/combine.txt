@@ -1,0 +1,64 @@
+# Combining, training, refusals, and saving all of it
+new
+coins 1000
+build 0 pen
+wipe
+coins 1000
+spawn 0 2 0
+spawn 1 2 0
+expect pen0 == 4
+expect met7 == 0
+mix 0 0 1
+expect combined == 1
+expect coins == 850
+expect own7 == 0
+expect own0 == 1
+expect own1 == 1
+expect met7 == 1
+expect pen0 == 3
+wait 5.4
+expect own7 == 1
+# same kind, and wild with combined, make nothing and cost nothing
+mix 0 0 0
+mix 0 0 7
+expect coins == 850
+expect own0 == 1
+# from the bag
+give ling 2 1
+mix 0 0 2
+wait 5.4
+expect own9 == 1
+expect own2 == 0
+expect own0 == 0
+wait 2
+# not enough coins for the rarest
+coins 100
+mix 0 7 9
+expect own15 == 0
+expect own7 == 1
+coins 9000
+mix 0 7 9
+# saving in the middle of combining keeps the new creature
+save
+load
+expect own15 == 1
+expect coins == 6500
+train 7
+expect lvl7 == 1
+train 7
+train 7
+expect lvl7 == 3
+train 7
+expect lvl7 == 3
+expect trained == 3
+train 14
+expect trained == 3
+save
+print coins combined trained
+new
+expect own15 == 0
+load
+expect own15 == 1
+expect lvl7 == 3
+expect met7 == 1
+expect combined == 3

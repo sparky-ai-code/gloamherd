@@ -1,0 +1,20 @@
+new
+hour 11
+tp 0 60 0 -12
+wipe
+line 19 -3.4 6
+line 20 -2 6
+line 21 -0.6 6
+line 22 0.8 6
+line 23 2.2 6
+line 24 3.6 6
+wait 0.3
+shot 1_a
+wipe
+line 25 -3.2 6
+line 26 -1.6 6
+line 27 0 6
+line 28 1.6 6
+line 29 3.2 6
+wait 0.3
+shot 2_b

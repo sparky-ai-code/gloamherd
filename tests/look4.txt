@@ -1,0 +1,40 @@
+new
+hour 10
+tp -66 -3 268 -5
+wait 1
+give food 1 6
+lookling 0
+slot 0
+hold shoot
+wait 0.1
+hold -shoot
+wait 1.4
+looktame 0
+shot j1_tame
+hour 9.5
+give ling 0 1
+give ling 1 1
+build 0 pen
+coins 5000
+up 0 0
+tp -43 -21 0 -14
+give ling 3 3
+give ling 2 2
+sel ling
+wait 0.05
+hold shoot
+wait 3
+hold -shoot
+wait 2
+give ruby 1 1
+lookling 0
+tp -43 -11 185 -12
+shot j2_penclose
+atlas
+tp -98 -80 180 -4
+wait 1
+shot j3_pond
+tp -430 -8 270 2
+hour 11
+wait 1
+shot j4_violet

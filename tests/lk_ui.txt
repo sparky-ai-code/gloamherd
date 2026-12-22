@@ -1,0 +1,32 @@
+new
+meet
+coins 30000
+stock 12
+parts 3
+shop 9
+shop 10
+shop 10
+bench 0
+shot 1_parts
+bench 1
+shot 2_machines
+machine 1 2
+pantry 0 12
+pantry 11 4
+blueprint 1
+shot 3_blueprint
+panel 0
+book 29
+shot 4_book
+panel 4
+shot 5_market
+panel 5
+shot 6_shop
+reveal
+panel 6
+shot 7_map
+build 0 pen
+up 0 2
+spawn 19 3 0
+plot 0
+shot 8_pen

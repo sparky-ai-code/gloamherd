@@ -1,0 +1,21 @@
+new
+hour 13
+coins 9000
+god 2
+tp 46 -200
+boss 0
+wait 1
+fight 5
+shot k1_fight
+tp 430 60 90 -8
+hour 15
+lookat 470 14 20
+shot k2_lava
+new
+hour 6.6
+tp 0 -11 90 0
+wait 1
+shot k3_dawn
+hour 19
+tp 12 26 200 2
+shot k4_dusk

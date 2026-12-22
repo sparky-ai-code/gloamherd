@@ -1,0 +1,35 @@
+# Hazards, death and losing the bag
+new
+give ruby 3 5
+expect bag == 9
+tp -505 -45
+tp 0 0
+coins 777
+tp -330 -330
+wait 1
+print gloom hp x z
+tp -300 -425
+wait 30
+print gloom hp foes panel deaths
+wait 30
+print gloom hp foes panel deaths
+expect deaths >= 1
+wait 8
+expect panel == 0
+expect bag == 0
+expect hp >= 95
+expect coins >= 777
+expect x < 3
+expect x > -3
+expect z < -14
+hour 22
+tp -170 -110
+wait 7
+expect foes >= 1
+print foes hp
+chest 0
+wait 0.2
+lookat 0 0 0
+chest 0
+e
+expect treasure == 1

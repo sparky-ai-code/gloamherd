@@ -1,0 +1,22 @@
+new
+build_size 1
+coins 90000
+build 0 pen
+build 1 pen
+up 0 1
+up 1 1
+hour 10
+tp -34 -4 180 -4
+spawn 7 3 0
+spawn 15 3 0
+spawn 8 3 0
+spawn 11 3 0
+spawn 10 3 1
+spawn 14 3 1
+spawn 13 3 1
+spawn 0 3 1
+wait 2
+perf
+hour 22.5
+wait 2
+perf

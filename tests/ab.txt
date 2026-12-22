@@ -1,0 +1,22 @@
+new
+hour 10
+tp 0 -11 0 -4
+wait 0.3
+wait 1
+cost
+tp 0 60 0 -12
+wait 0.3
+cost
+tp 455 -20 120 -6
+wait 0.3
+cost
+tp -600 440 160 -4
+wait 0.3
+cost
+tp -780 -230 -120 -4
+wait 0.3
+cost
+hour 23
+tp -330 -410 215 3
+wait 0.3
+cost

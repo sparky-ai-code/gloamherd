@@ -1,0 +1,36 @@
+new
+build_size 1
+hour 10.3
+coins 9000
+build 0 pen
+up 0 1
+wipe
+tp -42.2 -4.6 180 -8
+spawn 0 2 0
+spawn 1 2 0
+spawn 4 1 0
+wait 6
+shot m00
+mix 0 0 1
+wait 0.60
+shot m01
+wait 0.55
+shot m02
+wait 0.30
+shot m03
+wait 0.35
+shot m04
+wait 0.60
+shot m05
+wait 0.60
+shot m06
+wait 0.60
+shot m07
+wait 0.60
+shot m08
+wait 0.60
+shot m09
+wait 0.32
+shot m10
+wait 0.28
+shot m11

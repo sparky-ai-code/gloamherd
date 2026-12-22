@@ -1,0 +1,61 @@
+# Gloamherd
+
+A first-person creature ranch for Windows. Tame sweet round creatures, build them pens, sell their rubies, explore ten lands, and be home before the gloom.
+
+![Four of the ten lands](pictures/new_lands.jpg)
+
+## Play
+
+Download `Gloamherd.exe` from the [latest release](../../releases/latest) and open it. There is nothing to install. The game saves next to the program, so keep it in a folder of its own. Windows may warn about an unknown publisher, because the program is not signed.
+
+It needs Windows 10 or 11 and a graphics chip with OpenGL 4.3.
+
+| Key | Does |
+| --- | --- |
+| W A S D, Shift, Space | Walk, run, jump |
+| Left mouse | Blow out what the chosen slot holds, or shoot sparks |
+| Right mouse | Suck things into the bag |
+| E | Use, open, chop, mine, hammer |
+| 1 to 4, 6 and 7 | Bag slots. 5 is the sparks |
+| B, M | Creature book, map |
+
+## What is in it
+
+- 30 creatures with their own food, behaviour and gift. Twelve of them only exist by combining two others.
+- Ten lands with their own weather, dangers and boss: meadow, shore, crystal, lava, darkness, highland, snow, desert, blossom and swamp.
+- Pens, gardens, upgrades and a day and night cycle. If you die, you lose what you carried.
+- Machines you build with your own hands: gather raw materials, saw, twist, stir, melt and hammer them into parts, then nail the parts together.
+
+![New creatures](pictures/new_creatures.jpg)
+![Workbench and machines](pictures/workbench_and_machines.jpg)
+
+## Build
+
+C++20 and OpenGL 4.3, with no engine, no libraries and no asset files. Models, textures, sound and the world are generated when the game starts.
+
+With [MinGW-w64](https://www.mingw-w64.org/):
+
+```
+mingw32-make -j
+```
+
+| File | Holds |
+| --- | --- |
+| `src/data.h` | Every tunable: creatures, recipes, foods, lands, bosses, prices, parts, machines |
+| `src/game.cpp`, `src/lings.cpp` | The rules, and one behaviour per creature |
+| `src/craft.cpp`, `src/workshop.cpp` | Gathering, hand games, machines, and their screens |
+| `src/world.cpp` | Terrain, lands, roads and where things stand |
+| `src/mesh.cpp`, `src/models2.cpp`, `src/textures.cpp` | Generated models and ground textures |
+| `src/shaders.h`, `src/render.cpp` | Shaders and renderer |
+| `src/ui.cpp`, `src/hud.cpp` | Interface |
+| `src/audio.cpp` | Synthesised sound and music |
+
+## Test
+
+The game plays scripts from `tests/` without a window. These need bash and, for pictures, Python with Pillow.
+
+- `tools/test.sh` runs the rules: taming, machines, dangers, every boss.
+- `tools/look.sh lk_mach` takes the pictures a script asks for.
+- `tools/compare.sh old.exe` renders the same places with two builds and measures how far the pictures differ.
+- `tools/ab.sh old.exe` compares the speed of two builds.
+- The script command `profile` prints how long each drawing pass takes.

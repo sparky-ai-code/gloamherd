@@ -1,0 +1,19 @@
+new
+hour 11
+god 3
+arena 6
+boss 6
+wait 2.5
+shot 1_frost
+arena 7
+boss 7
+wait 2.5
+shot 2_dunes
+arena 8
+boss 8
+wait 2.5
+shot 3_blossom
+arena 9
+boss 9
+wait 2.5
+shot 4_fen

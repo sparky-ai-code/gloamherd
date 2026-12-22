@@ -1,0 +1,28 @@
+# The core loop, played through the same input path as a person
+new
+expect coins == 250
+tp -62 -2 270 -5
+wait 1
+lookling 0
+slot 0
+hold shoot
+wait 0.05
+hold -shoot
+wait 2.5
+lookling 0
+hold shoot
+wait 0.05
+hold -shoot
+wait 2.5
+lookling 0
+hold shoot
+wait 0.05
+hold -shoot
+wait 3
+expect tamed >= 1
+looktame 0
+hold suck
+wait 2.5
+hold -suck
+expect sucked >= 1
+print tamed sucked bag quest

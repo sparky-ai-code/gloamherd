@@ -1,0 +1,9 @@
+new
+god 1
+coins 90000
+shop 3
+tp -60 425
+boss 1
+wait 2
+fight 220
+print bosses hp deaths

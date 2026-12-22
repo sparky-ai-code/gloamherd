@@ -1,0 +1,492 @@
+#include "util.h"
+#include <fstream>
+#include <sstream>
+static World& W = g_world;
+static Rng R(20261);
+static const int RICH[BIOMES] = {0, 1, 2, 3, 4, 5, 5, 4, 2, 3}; // how well each land pays
+
+const std::vector<Quest> QUESTS = {
+    {"A first friend", "Pick 1 for your Dusk Plums. Throw one at a teal Dewling with the left mouse button to tame it.", 1, [](const Game& g) { return g.tot.tamed; }},
+    {"Take a breath in", "Hold the right mouse button to draw 2 tame creatures into your horn. Wild ones must be fed first.", 2, [](const Game& g) { return g.tot.sucked; }},
+    {"Somewhere to live", "Go home and press E at the sign of an empty plot, then build a pen.", 1, [](const Game& g) { return g.tot.pens; }},
+    {"Move them in", "Select your creatures and blow 2 of them into the pen.", 2, [](const Game& g) { return g.tot.penned; }},
+    {"Breakfast", "Dewlings eat Dusk Plums from trees. Roslings eat Buttoncaps from the ground. Feed 3 creatures in the pen.", 3, [](const Game& g) { return g.tot.fedInPen; }},
+    {"First rubies", "Well fed creatures drop rubies. Draw in 3 rubies.", 3, [](const Game& g) { return g.tot.rubies; }},
+    {"Market day", "Take rubies to the red striped market. Blow them into the brass funnel or press E. Sell 5.", 5, [](const Game& g) { return g.tot.sold; }},
+    {"Green thumb", "Build a garden on another plot and plant any food in it.", 1, [](const Game& g) { return g.tot.planted; }},
+    {"Twice the shine", "Buy Twin Rubies for a pen to double what they give.", 1, [](const Game& g) { return g.tot.twins; }},
+    {"Two become one", "Press E at a pen and choose Combine. A Dewling and a Rosling make something very bouncy.", 1, [](const Game& g) { return g.tot.combined; }},
+    {"Teach them tricks", "Press B to open your creature book and train any creature once.", 1, [](const Game& g) { return g.tot.trained; }},
+    {"Bare hands", "Look for fallen logs near home. Aim at the glint and press E to knock wood loose. Gather 6.", 6, [](const Game& g) { return g.tot.mats; }},
+    {"Handmade", "Go to the workbench beside your house and make a part. Steady hands get two.", 1, [](const Game& g) { return g.tot.crafted; }},
+    {"The purple road", "Follow the west road to the Violet Reach. Watch out for toxic vents.", 1, [](const Game& g) { return int(g.seen[VIOLET]); }},
+    {"Thorns and all", "Ring the bell north of home and beat Old Bramblemaw. Pick 5 to shoot sparks.", 1, [](const Game& g) { return int(g.bossDown[MEADOW]); }},
+    {"New faces", "Tame 4 different kinds of creature.", 4, [](const Game& g) { int n = 0; for (bool b : g.met) n += b; return n; }},
+    {"A machine of your own", "Pick a building ground south of home and nail a machine together, part by part.", 1, [](const Game& g) { return g.tot.machines; }},
+    {"The far lands", "Follow a road past the lands you know and find 2 of the four far lands.", 2, [](const Game& g) { return g.seen[FROST] + g.seen[DUNES] + g.seen[BLOSSOM] + g.seen[FEN]; }},
+    {"Into the dark", "Buy the Warden Lantern at the workshop, then enter the Hollow in the north west.", 1, [](const Game& g) { return int(g.shop[SU_LANTERN] && g.seen[HOLLOW]); }},
+    {"It runs itself", "Have 3 machines working on your ranch.", 3, [](const Game& g) { return g.tot.machines; }},
+    {"Ten bells", "Beat the boss of every land.", BIOMES, [](const Game& g) { return g.tot.bosses; }},
+};
+
+int Game::cap() const { static const int size[8] = {12, 22, 32, 42, 52, 70, 92, 119}; return size[std::clamp(shop[SU_BAG], 0, 7)] + (bossDown[SHORE] ? 8 : 0); }
+float Game::reach() const { return 9.5f + 3.5f * shop[SU_HORN]; }
+vec3 Game::muzzle() const { return eye() + aim() * .75f + right() * .26f + vec3{0, -.24f, 0}; }
+int Game::penCount(int i) const { int n = 0; for (auto& l : lings) n += l.pen == i && !l.dead; return n; }
+int Game::plotCost(PlotType t) const { int n = 0; for (auto& q : plot) n += q.type != P_EMPTY; return int((t == P_PEN ? 150 : 100) * (1 + .5f * n)); }
+int Game::price(ItemId id) const {
+    if (id.kind == K_FOOD) return 1;
+    float m = .82f + .45f * hashf(day, id.sp, 77); // the market moves a little every day
+    m *= 1 + .2f * shop[SU_DEAL]; if (bossDown[MEADOW] && id.kind == K_RUBY) m *= 1.15f; if (id.kind == K_RUBY) m *= 1 + trader;
+    return std::max(1, int((id.kind == K_RUBY ? SP[id.sp].rubyValue : SP[id.sp].lingValue) * m + .5f));
+}
+void Game::toast(const std::string& s) { toasts.push_back({s, 4}); if (toasts.size() > 5) toasts.erase(toasts.begin()); }
+void Game::say(const std::string& s) { hint = s; hintT = 3.2f; }
+void Game::popup(vec3 at, const std::string& s, vec4 c) { popups.push_back({at, s, c, 0}); }
+void Game::earn(int n, bool sale) { coins += n; if (n > 0) { tot.earned += n; coinPop = 1; } (void)sale; }
+void Game::burst(vec3 at, int type, int n, vec4 col, float speed, float size, float life, float grav, bool add) {
+    if (parts.size() > 2200) return;
+    for (int i = 0; i < n; i++) {
+        vec3 d = norm(vec3{R.f(-1, 1), R.f(-.3f, 1), R.f(-1, 1)}); float l = life * R.f(.6f, 1.2f);
+        parts.push_back({at + d * .15f, d * (speed * R.f(.4f, 1)), l, l, size * R.f(.7f, 1.2f), size * .2f, col, type, grav, R.f(-2, 2), add});
+    }
+}
+bool Game::addToBag(ItemId id, int n) {
+    int s = -1;
+    for (int i = 0; i < slots() && s < 0; i++) if (bag[i].n > 0 && bag[i].id == id && bag[i].n + n <= cap()) s = i;
+    for (int i = 0; i < slots() && s < 0; i++) if (bag[i].n == 0) s = i;
+    if (s < 0) return false;
+    bag[s].id = id; bag[s].n += n; bagJolt = s; bagT = 1; return true;
+}
+
+void Game::reset() {
+    Panel keep = panel; bool hs = hasSave; *this = Game(); panel = keep; hasSave = hs;
+    bag[0] = {{K_FOOD, 0}, 4}; p = {0, 4, -17}; yaw = 0; fog.assign(size_t(FOG_N * FOG_N), 0); for (auto& n : W.nodes) n.hp = MAT[n.mat].hits, n.back = n.shake = 0; coinShow = 250; hour = 7.6f;
+    while (!W.plants.empty() && W.plants.back().plot >= 0) W.plants.pop_back();
+    // Hidden chests reward wandering off the road.
+    Rng r(616);
+    for (int b = 0; b < BIOMES; b++) for (int k = 0, t = 0; k < 5 && t < 400; t++) {
+        float x = BI[b].cx + r.f(-190, 190), z = BI[b].cz + r.f(-190, 190);
+        if (W.biome(x, z) != b || W.height(x, z) < 1 || W.normal(x, z).y < .9f || W.path(x, z) > 0 || dist2d({x, 0, z}, W.arena[b]) < 40 || hypotf(x, z) < 130) continue;
+        bool ok = true; for (auto& q : W.pools) ok = ok && hypotf(q.x - x, q.z - z) > q.r + 3; W.near(x, z, [&](const Collider& c) { ok = ok && hypotf(c.x - x, c.z - z) > c.r + 1.5f; }); if (!ok) continue;
+        loot.push_back({{x, W.height(x, z), z}, false}); k++;
+    }
+    // Two friendly faces wait outside the west gate.
+    for (int i = 0; i < 5; i++) { Ling l; l.sp = i % 3 == 2 ? 1 : 0; l.p = {-70.f - i * 3.4f, 0, (i % 2 ? 5.f : -7.f)}; l.p.y = W.height(l.p.x, l.p.z); l.seed = R.f(); lings.push_back(l); }
+    for (int i = 0; i < 3; i++) { Ling l; l.sp = 0; l.p = {i * 3.f - 2, 0, 50.f + i * 4}; l.p.y = W.height(l.p.x, l.p.z); l.seed = R.f(); lings.push_back(l); }
+}
+
+// ---------------------------------------------------------------- plots
+void Game::refreshGarden(int i) {
+    auto& pl = W.plants;
+    pl.erase(std::remove_if(pl.begin(), pl.end(), [&](const Plant& q) { return q.plot == i; }), pl.end());
+    if (plot[i].type != P_GARDEN || plot[i].crop < 0) return;
+    for (int k = 0; k < 4; k++) {
+        Plant q; q.sp = plot[i].crop; q.p = W.plot[i].c + vec3{k % 2 ? 3.1f : -3.1f, 0, k / 2 ? 3.1f : -3.1f}; q.yaw = k * 1.7f; q.plot = i; q.size = 1.05f; q.growth = plot[i].up[GU_ROOTS] ? 1.f : .05f; q.count = plot[i].up[GU_SOIL] ? 6 : 3; pl.push_back(q);
+    }
+}
+bool Game::build(int i, PlotType t) {
+    int c = plotCost(t); if (plot[i].type != P_EMPTY) return false;
+    if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    coins -= c; plot[i] = PlotState(); plot[i].type = t; sfx(S_BUILD); burst(W.plot[i].c + vec3{0, 1, 0}, PT_SMOKE, 26, {.5f, .45f, .35f, .6f}, 5, 1.6f, 1.2f, 0, false); burst(W.plot[i].c + vec3{0, 2, 0}, PT_SPARK, 30, c4(GOLD), 6, .25f, 1.1f, 3);
+    if (t == P_PEN) tot.pens++, toast("Pen built. Blow tame creatures in"); else tot.gardens++, toast("Garden ready. Plant a food in it");
+    return true;
+}
+void Game::clearPlot(int i) {
+    if (plot[i].type == P_PEN && penCount(i)) { sfx(S_ERROR); say("Move the creatures out first"); return; }
+    for (int s = 0; s < SPECIES; s++) if (plot[i].chest[s] > 0) { sfx(S_ERROR); say("Empty the ruby chest first"); return; }
+    plot[i] = PlotState(); refreshGarden(i); earn(60); sfx(S_BUILD); toast("Plot cleared, 60 coins back");
+}
+bool Game::buyPlotUp(int i, int u) {
+    auto& q = plot[i]; const PenUpgrade& d = q.type == P_PEN ? PEN_UP[u] : GARDEN_UP[u];
+    if (q.up[u] || (q.type == P_PEN && u == PU_SILO && !q.up[PU_FEEDER])) return false; if (coins < d.cost) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    coins -= d.cost; q.up[u] = true; sfx(S_UPGRADE); burst(W.plot[i].c + vec3{0, 2, 0}, PT_SPARK, 40, c4(GOLD), 7, .28f, 1.3f, 3); toast(std::string("Upgrade: ") + d.name);
+    if (q.type == P_PEN && u == PU_TWIN) tot.twins++;
+    if (q.type == P_GARDEN) for (auto& pl : W.plants) if (pl.plot == i) { if (u == GU_SOIL) pl.count = 6; if (u == GU_ROOTS) pl.growth = 1; }
+    return true;
+}
+bool Game::plantCrop(int i, int sp) {
+    if (sp == STEW) { sfx(S_ERROR); say("You cannot plant a stew"); return false; }
+    for (auto& b : bag) if (b.n > 0 && b.id == ItemId{K_FOOD, int8_t(sp)}) { b.n--; plot[i].crop = sp; refreshGarden(i); tot.planted++; sfx(S_BUILD); burst(W.plot[i].c + vec3{0, .5f, 0}, PT_PETAL, 24, {.25f, .5f, .15f, 1}, 4, .2f, 1.4f, 5, false); toast(std::string("Planted ") + FD[sp].name); return true; }
+    sfx(S_ERROR); return false;
+}
+bool Game::buyShop(int u) {
+    if (shop[u] >= SHOP[u].max) return false; int c = SHOP[u].cost[shop[u]]; if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    coins -= c; shop[u]++; sfx(S_UPGRADE); toast(std::string("Bought ") + SHOP[u].name); if (u == SU_HEART) hp = maxHp(); return true;
+}
+void Game::sellSlot(int s) {
+    auto& b = bag[s]; if (b.n <= 0 || b.id.kind == K_FOOD) { sfx(S_ERROR); return; }
+    int g = price(b.id) * b.n; earn(g, true); tot.sold += b.n; sfx(S_COIN); popup(W.market + vec3{0, 2.6f, 0}, "+" + std::to_string(g), c4(GOLD)); b = {};
+}
+void Game::sellAllRubies() { bool any = false; for (int i = 0; i < SLOTS; i++) if (bag[i].n > 0 && bag[i].id.kind == K_RUBY) sellSlot(i), any = true; if (!any) sfx(S_ERROR), say("No rubies in your bag"); }
+void Game::takeChest(int i) { bool any = false; for (int s = 0; s < SPECIES; s++) while (plot[i].chest[s] > 0 && addToBag({K_RUBY, int8_t(s)})) plot[i].chest[s]--, tot.rubies++, any = true; if (any) sfx(S_RUBY); else sfx(S_ERROR); }
+void Game::sellChest(int i) { int g = 0; for (int s = 0; s < SPECIES; s++) { g += plot[i].chest[s] * price({K_RUBY, int8_t(s)}); tot.sold += plot[i].chest[s]; plot[i].chest[s] = 0; } if (g) earn(g, true), sfx(S_COIN), toast("Sold the chest for " + std::to_string(g)); else sfx(S_ERROR); }
+void Game::fillFeeder(int i) { auto& q = plot[i]; int n = 0; for (int f : q.feeder) n += f; bool any = false; for (auto& b : bag) while (b.n > 0 && b.id.kind == K_FOOD && n < feederCap(i)) b.n--, q.feeder[b.id.sp]++, n++, any = true; if (any) sfx(S_POP); else sfx(S_ERROR); }
+void Game::sleep() {
+    if (hour > 6.5f) day++; hour = 6.5f; hp = maxHp(); st = maxSt(); black = 1; panel = PANEL_NONE; foes.clear(); sfx(S_BELL, .6f);
+    for (auto& l : lings) if (l.tame) l.hunger = std::min(1.f, l.hunger + .15f);
+    for (auto& q : W.plants) for (float& f : q.ripe) f = std::min(1.f, f + .6f);
+    toast("Good morning. Day " + std::to_string(day)); save();
+}
+void Game::travel(vec3 to) { p = to; p.y = W.height(p.x, p.z); v = {}; black = 1; foes.clear(); shots.clear(); panel = PANEL_NONE; sfx(S_BELL); lings.erase(std::remove_if(lings.begin(), lings.end(), [](const Ling& l) { return !l.tame; }), lings.end()); }
+
+// ---------------------------------------------------------------- damage and death
+void Game::hitPlayer(float dmg, const char* why, vec3 from, bool dot) {
+    if (panel == PANEL_DEAD || hp <= 0) return;
+    if (!dot) { if (iframes > 0) return; iframes = .7f; vec3 k = p - from; k.y = 0; v += norm(k) * 7 + vec3{0, 3, 0}; ground = false; shake = std::min(1.f, shake + .35f); sfx(S_HURT); }
+    hp -= dmg; hurt = std::max(hurt, dot ? .45f : .9f); cause = why; if (hp <= 0) die();
+}
+void Game::die() {
+    hp = 0; tot.deaths++; panel = PANEL_DEAD; deadT = 0; sfx(S_DEATH); lost.clear();
+    for (auto& b : bag) { if (b.n > 0) { const SpeciesDef& s = SP[b.id.sp]; lost += (lost.empty() ? "" : ", ") + std::to_string(b.n) + " " + (b.id.kind == K_FOOD ? FD[b.id.sp].name : b.id.kind == K_RUBY ? s.ruby : s.name); } b = {}; }
+    if (int n = satchelCount()) { lost += (lost.empty() ? "" : ", ") + std::to_string(n) + " raw materials"; for (int& q : satchel) q = 0; }
+    boss.on = false; foes.clear(); shots.clear(); strikes.clear(); rings.clear();
+}
+void Game::respawn() { p = {0, 4, -17}; v = {}; yaw = 0; pitch = 0; hp = maxHp(); st = maxSt(); spark = 40; hurt = gloom = burnT = cold = sink = 0; black = 1; panel = PANEL_NONE; items.clear(); sel = 0; toast("You woke up at home"); save(); }
+
+// ---------------------------------------------------------------- player
+void Game::updatePlayer(const Input& in, float dt) {
+    yaw = wrapAngle(yaw + in.dyaw); pitch = clampf(pitch + in.dpitch, -1.45f, 1.45f);
+    sway[0] = mix(sway[0], clampf(in.dyaw * 3, -.12f, .12f), damp(10, dt)); sway[1] = mix(sway[1], clampf(in.dpitch * 3, -.1f, .1f), damp(10, dt));
+    vec3 f = yawDir(yaw), wish = f * in.fwd + right() * in.side; float wl = len(wish); if (wl > 1) wish *= 1 / wl;
+    bool free = bossDown[HIGHFELL], run = in.sprint && in.fwd > 0 && (st > 1 || free) && wl > .1f;
+    float gy = W.height(p.x, p.z); swim = gy < -1.05f && p.y < -.8f;
+    float sp = swim ? 3.6f : run ? 10.4f : 6.1f; if (sucking) sp *= .8f;
+    if (run && !swim && !free) st -= 11 * dt; else if (swim) st -= 6 * dt; else st = std::min(maxSt(), st + (wl > .1f ? 14 : 24) * dt);
+    if (st < 0) { st = 0; if (swim) hitPlayer(9 * dt, "The riptide pulled you under", p, true); }
+    fovKick = mix(fovKick, run ? 1.f : 0.f, damp(7, dt));
+    bool ice = false; for (auto& q : W.pools) if (q.kind == ICE && ground && hypotf(q.x - p.x, q.z - p.z) < q.r - 1) ice = true;
+    float ac = ice ? 1.3f : ground || swim ? 11.f : 3.2f; v.x = mix(v.x, wish.x * sp, damp(ac, dt)); v.z = mix(v.z, wish.z * sp, damp(ac, dt));
+    vec3 n = W.normal(p.x, p.z); if (ground && n.y < .66f) { v.x += n.x * 26 * dt; v.z += n.z * 26 * dt; }
+    if (in.jump && ground && !swim) { v.y = 7.0f; ground = false; sfx(S_JUMP, .5f); }
+    v.y -= 18 * dt; vec3 old = p; p += v * dt; collide(p, .42f, p.y);
+    auto push = [&](vec3 o, float r, float h) { vec3 k = p - o; k.y = 0; float d = len(k); if (d < r + .42f && d > .01f && p.y < o.y + h) { k *= (r + .42f) / d; p.x = o.x + k.x; p.z = o.z + k.z; } };
+    for (auto& q : W.nodes) if (q.back <= 0 && q.mat != MT_FIBRE && fabsf(q.p.x - p.x) < 3 && fabsf(q.p.z - p.z) < 3) push(q.p, .72f * q.size, 1.f);
+    for (int i = 0; i < MACHINES; i++) if (mach[i].level > 0 || mach[i].nailed > 0) push(W.pad[i], 1.45f, 3.5f);
+    p.x = clampf(p.x, -HALF_WORLD + 10, HALF_WORLD - 10); p.z = clampf(p.z, -HALF_WORLD + 10, HALF_WORLD - 10); if (W.height(p.x, p.z) < -11.8f) hitPlayer(14 * dt, "The open sea is no place for a rancher", p, true);
+    gy = W.height(p.x, p.z);
+    // Too steep to walk up: undo the uphill part.
+    if (ground && gy > old.y + .02f && W.normal(p.x, p.z).y < .62f) { p.x = old.x; p.z = old.z; gy = W.height(p.x, p.z); }
+    bool was = ground; float vy = v.y;
+    if (gy < -1.05f && p.y < -.95f) { if (!swim) { sfx(S_SPLASH); burst({p.x, 0, p.z}, PT_RING, 3, {.6f, .8f, .8f, .5f}, 1, .8f, .8f); } p.y = mix(p.y, std::max(gy, -1.02f + .05f * sinf(time * 2)), damp(8, dt)); v.y = 0; ground = false; swim = true; }
+    else if (p.y <= gy || (was && v.y <= 0 && p.y - gy < .45f)) {
+        p.y = gy; v.y = 0; ground = true;
+        if (!was && vy < -6) { sfx(S_LAND, sat(-vy / 20)); shake = std::min(1.f, shake + sat((-vy - 8) / 24)); if (vy < -17) hitPlayer((-vy - 17) * 5.5f, "That was a long way down", p + vec3{0, -1, 0}, false); }
+    } else ground = false;
+    float hs = hypotf(v.x, v.z); if (ground && hs > 1) { bob += hs * dt * 1.15f; step += hs * dt; if (step > 2.5f) { step = 0; sfx(S_STEP, .32f, W.path(p.x, p.z) > .4f ? 1.35f : 1); } }
+    hp = std::min(maxHp(), hp + (W.atRanch(p.x, p.z) ? 6.f : hurt > .05f ? 0.f : 1.1f) * dt); spark = std::min(40.f, spark + 4.6f * dt);
+    for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) if (i * i + j * j <= 10) { int cx = int((p.x + HALF_WORLD) / FOG_CELL) + i, cz = int((p.z + HALF_WORLD) / FOG_CELL) + j; if (cx >= 0 && cz >= 0 && cx < FOG_N && cz < FOG_N && !fog[size_t(cz * FOG_N + cx)]) fog[size_t(cz * FOG_N + cx)] = 1, mapDirty = true; }
+    int b = W.atRanch(p.x, p.z) ? -1 : int(W.biome(p.x, p.z));
+    if (b != biome) {
+        float w[BIOMES]; W.weights(p.x, p.z, w);
+        if (b < 0 || w[b] > .72f) { biome = b; banner = 4.5f; bannerIn = 0; bannerA = b < 0 ? "Lantern Rest" : BI[b].name; bannerB = b < 0 ? "Home" : BI[b].sub; if (b >= 0 && !seen[b]) { seen[b] = true; if (b != MEADOW) { earn(60); toast("New land found, +60 coins"); toast(BI[b].danger); sfx(S_QUEST); } } }
+    }
+}
+
+void Game::updateHorn(const Input& in, float dt) {
+    if (in.slot >= 0 && (in.slot == SLOTS || in.slot < slots())) { if (sel != in.slot) sfx(S_CLICK, .4f, 1.3f); sel = in.slot; }
+    if (in.wheel) { const int n = slots() + 1; int at = sel == SLOTS ? 4 : sel < 4 ? sel : sel + 1; at = ((at - in.wheel) % n + n) % n; sel = at == 4 ? SLOTS : at < 4 ? at : at - 1; /* on screen the sparks sit fifth */ sfx(S_CLICK, .4f, 1.3f); }
+    sucking = in.suck; suckT = mix(suckT, sucking ? 1.f : 0.f, damp(9, dt)); recoil = mix(recoil, 0, damp(9, dt)); shootT -= dt; fruitT -= dt;
+    vec3 m = muzzle(), a = aim(), e = eye(); float rch = reach();
+    auto pull = [&](vec3 q, float& d) { vec3 k = q - e; d = len(k); return d < rch && (d < 1.6f || dot(k * (1 / d), a) > .90f); };
+    if (sucking) {
+        if (R.f() < dt * 46) { vec3 u = norm(cross(a, {0, 1, 0})), w = cross(u, a); float an = R.f(0, TAU), rr = R.f(.6f, 1.7f), d = R.f(3, rch * .8f); vec3 q = e + a * d + (u * cosf(an) + w * sinf(an)) * rr; float l = d / 13; parts.push_back({q, (m - q) * (1 / l) + (w * cosf(an) - u * sinf(an)) * 2.f, l, l, .10f, .02f, {.75f, .85f, .9f, .30f}, PT_GLOW, 0, 0, true}); }
+        for (auto& pl : W.plants) if (fruitT <= 0 && pl.growth > .95f && dist2d(pl.p, p) < rch + 2) for (int i = 0; i < pl.count; i++) if (pl.ripe[i] >= 1) {
+            vec3 o = fruitOffset(pl.sp, i) * pl.size; float c = cosf(pl.yaw), s = sinf(pl.yaw); vec3 q = pl.p + vec3{o.x * c + o.z * s, o.y, -o.x * s + o.z * c}; float d; if (!pull(q, d)) continue;
+            pl.ripe[i] = R.f() < petal ? .99f : 0.f; Item it; it.id = {K_FOOD, int8_t(pl.sp)}; it.p = q; it.v = norm(m - q) * 4; it.age = 1; items.push_back(it); if (pl.plot >= 0) tot.harvested++; fruitT = .10f; sfx(S_POP, .5f, R.f(.8f, 1)); burst(q, PT_PETAL, 4, {.2f, .35f, .1f, 1}, 2, .1f, .7f, 5, false); break; }
+        for (auto& it : items) { float d; if (it.dead || (it.thrown && it.age < .55f) || !pull(it.p, d)) continue; vec3 k = norm(m - it.p); it.v = mix(it.v, k * (9 + 5 * (1 - d / rch)), damp(9, dt)); it.age = std::max(it.age, .6f);
+            if (len(m - it.p) < 1.1f) { if (addToBag(it.id)) { it.dead = true; sfx(it.id.kind == K_RUBY ? S_RUBY : S_POP, .8f, R.f(.92f, 1.1f)); if (it.id.kind == K_RUBY) tot.rubies++; } else { it.v = a * 6; it.age = 0; it.thrown = true; if (hintT <= 0) say("Your bag is full"), sfx(S_ERROR); } } }
+        for (auto& l : lings) { float d; if (l.dead || l.born > 0 || l.under > 0 || l.noPull > 0 || !pull(l.p + vec3{0, .4f, 0}, d)) continue;
+            if (!l.tame) { l.sq = mix(l.sq, 1.15f + .08f * sinf(time * 40), damp(10, dt)); l.startle = 1.5f; if (hintT <= 0) say(std::string("This ") + SP[l.sp].name + " is wild. Feed it a " + FD[favourite(l.sp)].name + " first"); continue; }
+            vec3 k = norm(m - l.p - vec3{0, .3f, 0}); l.v = mix(l.v, k * (7 + 5 * (1 - d / rch)), damp(7, dt)); l.sucked = .25f; l.ground = false;
+            if (len(m - l.p) < 1.35f) { if (addToBag({K_LING, int8_t(l.sp)})) { bag[bagJolt].builds.push_back(l.build); l.dead = true; tot.sucked++; sfx(S_POP, 1, .7f); sfx(S_CHIRP, .6f, 1.2f); } else { l.v = a * 6; l.noPull = 1; if (hintT <= 0) say("Your bag is full"), sfx(S_ERROR); } } }
+    }
+    if (in.shoot && shootT <= 0 && !sucking) {
+        // Aim from the horn to whatever sits under the crosshair.
+        float t = 30; for (float s = 2; s < 30; s += .5f) { vec3 q = e + a * s; if (q.y < W.height(q.x, q.z)) { t = s; break; } } vec3 dir = norm(e + a * std::max(t, 5.f) - m);
+        if (sel == SLOTS) {
+            shootT = .20f; if (spark < 1) { shootT = .4f; sfx(S_ERROR, .5f); say("Sparks are recharging"); } else { spark -= 1; shots.push_back({m, dir * 44, .16f, sparkDmg(), 1.7f, false, SPARK}); recoil = .5f; sfx(S_SPARK, .6f, R.f(.94f, 1.08f)); burst(m, PT_GLOW, 3, c4(SPARK, .7f), 2, .16f, .2f); }
+        } else if (bag[sel].n > 0) {
+            shootT = .20f; auto& b = bag[sel]; ItemId id = b.id; b.n--; recoil = 1; sfx(S_SHOOT, .8f, R.f(.92f, 1.08f)); bagJolt = sel; bagT = .6f;
+            if (id.kind == K_LING) { Ling l; l.sp = id.sp; if (!b.builds.empty()) l.build = b.builds.back(), b.builds.pop_back(); l.tame = true; l.p = m + dir * .4f + vec3{0, -.2f, 0}; l.v = dir * 13 + v * .4f; l.yaw = yaw + PI; l.noPull = .7f; l.seed = R.f(); l.hunger = .6f; l.sq = 1.4f; lings.push_back(l); sfx(S_CHIRP, .7f, R.f(.9f, 1.2f)); }
+            else { Item it; it.id = id; it.p = m + dir * .3f; it.v = dir * 17 + v * .4f; it.thrown = true; items.push_back(it); }
+        } else { shootT = .3f; sfx(S_ERROR, .3f); if (hintT <= 0) say("Nothing in this slot"); }
+    }
+}
+
+// ---------------------------------------------------------------- ranch life
+void Game::updatePlants(float dt) {
+    const float wet = (mach[MA_RAIN].level ? 1 + MACH[MA_RAIN].val[mach[MA_RAIN].level - 1] / 100 : 1.f) * (bossDown[BLOSSOM] ? 1.4f : 1);
+    for (auto& q : W.plants) {
+        bool g = q.plot >= 0; if (g && q.growth < 1) { q.growth = std::min(1.f, q.growth + wet * dt / (plot[q.plot].up[GU_WATER] ? 26.f : 40.f)); continue; }
+        float r = dt / (g ? (plot[q.plot].up[GU_WATER] ? 34.f : 52.f) / ((1 + rain) * wet) : 100.f); for (int i = 0; i < q.count; i++) if (q.ripe[i] < 1) q.ripe[i] = std::min(1.f, q.ripe[i] + r * (.8f + .4f * hashf(i, int(q.p.x))));
+    }
+    for (int i = 0; i < PLOTS; i++) {
+        auto& q = plot[i]; if (q.type != P_PEN) continue; vec3 c = W.plot[i].c;
+        if (q.up[PU_FEEDER]) { q.feedT -= dt; if (q.feedT <= 0) { q.feedT = 1.2f; for (auto& l : lings) if (l.pen == i && l.born <= 0 && l.hunger > HUNGER_EAT + .03f && l.order <= 0) { int fk = -1; for (int k = 0; k < FOODS; k++) if (q.feeder[k] > 0 && eats(l.sp, k)) fk = k; if (fk < 0) continue; q.feeder[fk]--; l.order = 5; Item it; it.id = {K_FOOD, int8_t(fk)}; it.p = c + vec3{-5, 2.2f, -5}; vec3 k = l.p - it.p; it.v = {k.x * 1.1f, 3.6f, k.z * 1.1f}; it.age = .1f; items.push_back(it); sfx(S_POP, .25f); break; } } }
+    }
+}
+void Game::updateItems(float dt) {
+    vec3 fun = W.market + vec3{0, 1.9f, 0};
+    for (auto& it : items) {
+        it.age += dt; it.spin += dt * (it.id.kind == K_RUBY ? 1.4f : .4f); it.v.y -= 14 * dt; it.p += it.v * dt; float gy = W.height(it.p.x, it.p.z) + .2f;
+        if (it.p.y < gy) { it.p.y = gy; if (it.lob) it.lob = false, it.v.x *= .1f, it.v.z *= .1f, it.v.y *= .5f; if (it.v.y < -2.5f) it.v.y *= -.38f; else it.v.y = 0; float k = damp(6, dt); it.v.x -= it.v.x * k; it.v.z -= it.v.z * k; if (gy < -.2f) it.v.y = 0, it.p.y = std::max(it.p.y, -.05f); }
+        if (!it.lob) collide(it.p, .12f, it.p.y - .3f);
+        if (it.id.kind != K_FOOD && len(it.p - fun) < 1.9f && it.thrown) { int g = price(it.id); earn(g, true); tot.sold++; it.dead = true; sfx(S_COIN, .8f, R.f(.95f, 1.12f)); popup(fun + vec3{R.f(-.4f, .4f), .9f, 0}, "+" + std::to_string(g), c4(GOLD)); burst(fun + vec3{0, .2f, 0}, PT_SPARK, 8, c4(GOLD), 3, .2f, .7f, 3); continue; }
+        for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_PEN) {
+            vec3 c = W.plot[i].c; float dx = it.p.x - c.x, dz = it.p.z - c.z; if (fabsf(dx) > PEN_HALF || fabsf(dz) > PEN_HALF || (it.lob && it.p.y > c.y + 2)) continue; float h = PEN_HALF - .3f; if (it.age > .6f && !(sucking && len(it.p - eye()) < reach())) it.p.x = c.x + clampf(dx, -h, h), it.p.z = c.z + clampf(dz, -h, h);
+            if (it.id.kind == K_RUBY && plot[i].up[PU_COLLECT] && it.age > 1.4f && it.age < 900) { vec3 t = c + vec3{5, .8f, -5}, k = t - it.p; it.v = norm(k) * 6; it.v.y += 14 * dt; if (len(k) < .8f) { it.dead = true; plot[i].chest[it.id.sp]++; } }
+            if (it.id.kind == K_FOOD && plot[i].up[PU_FEEDER] && it.age > 7) { int n = 0; for (int f : plot[i].feeder) n += f; if (n < feederCap(i)) { plot[i].feeder[it.id.sp]++; it.dead = true; } }
+        }
+        if (it.age > 240 && !W.atRanch(it.p.x, it.p.z)) it.dead = true;
+        // Lings thrown or not, plants take a food shot straight into an unplanted garden.
+        if (it.id.kind == K_FOOD && it.id.sp != STEW && it.thrown && it.v.y == 0) for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_GARDEN && plot[i].crop < 0 && fabsf(it.p.x - W.plot[i].c.x) < 6.5f && fabsf(it.p.z - W.plot[i].c.z) < 6.5f && !it.dead) { it.dead = true; plot[i].crop = it.id.sp; refreshGarden(i); tot.planted++; sfx(S_BUILD); toast(std::string("Planted ") + FD[it.id.sp].name); }
+    }
+    std::erase_if(items, [](const Item& i) { return i.dead; });
+}
+
+// ---------------------------------------------------------------- danger
+void Game::updateFoes(float dt) {
+    bool night = hour > 20.2f || hour < 5.2f; int b = W.biome(p.x, p.z); bool safe = W.atRanch(p.x, p.z, 55) || boss.on; int want = safe ? 0 : night ? BI[b].foesNight : BI[b].foesDay;
+    foeT -= dt; int live = int(foes.size());
+    if (foeT <= 0 && live < want) {
+        foeT = R.f(2.5f, 5.5f); float an = R.f(0, TAU), d = R.f(20, 36); vec3 q{p.x + cosf(an) * d, 0, p.z + sinf(an) * d}; q.y = W.height(q.x, q.z); bool ok = q.y > .5f && !W.atRanch(q.x, q.z, 45); for (auto& k : W.pools) ok = ok && hypotf(k.x - q.x, k.z - q.z) > k.r + 2;
+        if (ok) { Foe f; f.biome = W.biome(q.x, q.z); f.p = q; f.maxHp = f.hp = BI[f.biome].foeHp; f.seed = R.f(); foes.push_back(f); burst(q + vec3{0, .8f, 0}, PT_SMOKE, 12, {.1f, .08f, .16f, .8f}, 2, 1.1f, 1, -.5f, false); }
+    }
+    for (auto& f : foes) {
+        const BiomeDef& B = BI[f.biome]; f.fade = std::min(1.f, f.fade + dt * 1.5f); f.timer -= dt; f.shot -= dt; f.flash -= dt; vec3 k = p - f.p; float d = len(k); vec3 dir = norm(vec3{k.x, 0, k.z});
+        if (d > 75 || W.atRanch(f.p.x, f.p.z, 14) || (!night && B.foesDay == 0)) { f.dead = true; burst(f.p + vec3{0, .8f, 0}, PT_SMOKE, 10, {.1f, .08f, .16f, .7f}, 2, 1, 1, -.5f, false); continue; }
+        f.yaw += wrapAngle(atan2f(dir.x, dir.z) - f.yaw) * damp(6, dt);
+        if (f.ground && f.timer <= 0) { bool back = B.foeRanged && d < 8; vec3 side{dir.z, 0, -dir.x}; vec3 to = norm(dir * (back ? -1.f : B.foeRanged && d < 15 ? .1f : 1.f) + side * R.f(-.6f, .6f)); f.v = to * (d < 6 && !B.foeRanged ? 7.5f : 5.2f); f.v.y = 4.2f; f.ground = false; f.sqv = 5; f.timer = R.f(.35f, .8f); }
+        if (B.foeRanged && f.shot <= 0 && d < 28 && f.fade >= 1) { f.shot = R.f(1.8f, 3); vec3 o = f.p + vec3{0, .8f, 0}; shots.push_back({o, norm(eye() + vec3{0, -.5f, 0} + v * (d / 26) - o) * 15, .28f, B.foeDmg, 4, true, bright(B.foe)}); sfx(S_ZAP, .35f * sat(1 - d / 40), .8f); }
+        f.v.y -= 16 * dt; f.p += f.v * dt; collide(f.p, .5f, f.p.y); float gy = std::max(W.height(f.p.x, f.p.z), -.2f); if (f.p.y <= gy) { f.p.y = gy; if (!f.ground) f.sqv = -5; f.ground = true; f.v = f.v * (1 - damp(8, dt)); f.v.y = 0; } else f.ground = false;
+        f.sqv += (1 - f.sq) * 200 * dt; f.sqv -= f.sqv * damp(11, dt); f.sq = clampf(f.sq + f.sqv * dt, .6f, 1.5f);
+        if (hypotf(k.x, k.z) < 1.15f && fabsf(k.y) < 1.5f && f.fade >= 1) hitPlayer(B.foeDmg, "A shade caught you", f.p);
+        if (f.hp <= 0) { f.dead = true; tot.foes++; int c = int((4 + 4 * RICH[f.biome] + R.i(5)) * (bossDown[HOLLOW] ? 3 : 1)); earn(c); popup(f.p + vec3{0, 1.6f, 0}, "+" + std::to_string(c), c4(GOLD)); sfx(S_FOEDIE, .8f); burst(f.p + vec3{0, .7f, 0}, PT_SMOKE, 18, c4(B.foe, .8f), 4, 1.2f, 1, -.5f, false); burst(f.p + vec3{0, .7f, 0}, PT_GLOW, 22, c4(SPARK), 6, .2f, .8f, 5); }
+    }
+    for (size_t i = 0; i < foes.size(); i++) for (size_t j = i + 1; j < foes.size(); j++) { vec3 k = foes[j].p - foes[i].p; k.y = 0; float d = len(k); if (d < 1.3f && d > .01f) { k *= (1.3f - d) * .5f / d; foes[i].p = foes[i].p - k; foes[j].p += k; } }
+    std::erase_if(foes, [](const Foe& f) { return f.dead; });
+}
+void Game::startBoss(int b) { boss = Boss(); boss.on = true; boss.biome = b; boss.hp = BOSS[b].hp; boss.p = W.arena[b] + vec3{0, 14, -12}; boss.v = {0, 0, 0}; boss.air = true; boss.t = 1.8f; foes.clear(); banner = 4; bannerIn = 0; bannerA = BOSS[b].name; bannerB = "Beat it for: " + std::string(BOSS[b].perk); sfx(S_BELL); sfx(S_ROAR, 1, .8f); shake = .5f; }
+void Game::hurtBoss(float d, vec3 at) {
+    if (!boss.on || boss.hp <= 0) return; boss.hp -= d; boss.flash = .10f; sfx(S_HIT, .5f, R.f(.9f, 1.1f)); burst(at, PT_GLOW, 5, c4(SPARK), 4, .14f, .4f, 5); if (R.f() < .35f) popup(at + vec3{R.f(-.5f, .5f), .6f, 0}, std::to_string(int(d + .5f)), {1, .85f, .55f, 1});
+    if (boss.hp <= 0) {
+        int b = boss.biome; boss.on = false; bossDown[b] = true; tot.bosses++; earn(BOSS[b].coins); foes.clear(); shots.clear(); strikes.clear(); rings.clear(); shake = 1; sfx(S_ROAR, 1, .6f); sfx(S_WIN);
+        vec3 c = boss.p + vec3{0, BOSS[b].size * .5f, 0}; burst(c, PT_SMOKE, 50, c4(BOSS[b].col, .9f), 9, 2.6f, 2, -.5f, false); burst(c, PT_GLOW, 90, c4(bright(BOSS[b].col)), 13, .5f, 1.8f, 5); burst(c, PT_SPARK, 60, c4(GOLD), 10, .5f, 2.2f, 4);
+        int sp = nativeOf(b); for (int i = 0; i < 14; i++) { Item it; it.id = {K_RUBY, int8_t(sp)}; it.p = c; float a = i * TAU / 14; it.v = {cosf(a) * R.f(2, 5), R.f(5, 9), sinf(a) * R.f(2, 5)}; items.push_back(it); }
+        popup(c + vec3{0, 1.5f, 0}, "+" + std::to_string(BOSS[b].coins), c4(GOLD)); banner = 6; bannerIn = 0; bannerA = std::string(BOSS[b].name) + " is beaten"; bannerB = BOSS[b].perk; hp = maxHp(); toast("This bell can now take you home, and the map can bring you back");
+        if (tot.bosses >= BIOMES && !won) { won = true; panel = PANEL_WIN; } save();
+    }
+}
+void Game::updateBoss(float dt) {
+    if (!boss.on) return; Boss& b = boss; const BossDef& D = BOSS[b.biome]; vec3 arena = W.arena[b.biome]; vec3 k = p - b.p; float d = hypotf(k.x, k.z); vec3 dir = norm(vec3{k.x, 0, k.z}); bool rage = b.hp < D.hp * .5f; float haste = rage ? 1.4f : 1; vec3 col = bright(D.col); if (b.biome == HOLLOW) col = {.45f, .35f, 1.f};
+    if (dist2d(p, arena) > 62) { b.on = false; shots.clear(); strikes.clear(); rings.clear(); toast(std::string(D.name) + " lost interest"); return; }
+    b.t -= dt * haste; b.flash -= dt; float r = D.size;
+    auto ring = [&](float dmg) { rings.push_back({b.p, 1, 13 * haste, 24, dmg, false, col}); sfx(S_SLAM); shake = std::min(1.f, shake + .45f); burst(b.p + vec3{0, .2f, 0}, PT_SMOKE, 22, {.4f, .35f, .3f, .7f}, 7, 1.8f, 1.1f, 0, false); };
+    auto shot = [&](vec3 dv, float sp, float sz) { shots.push_back({b.p + vec3{0, r * .55f, 0} + dv * r * .7f, dv * sp, sz, D.dmg * .8f, 5, true, col}); };
+    if (b.st != B_ACT || b.attack != A_CHARGE) b.yaw += wrapAngle(atan2f(dir.x, dir.z) - b.yaw) * damp(4, dt);
+    if (b.st == B_IDLE && !b.air) {
+        if (b.t <= 0) { int opts[6], n = 0; for (int a = 1; a <= A_STRIKE; a <<= 1) if ((D.attacks & a) && (a != b.attack || D.attacks == a) && !(a == A_SUMMON && foes.size() > 2)) opts[n++] = a; b.attack = opts[R.i(n)]; b.st = B_WARN; b.t = b.attack == A_CHARGE ? 1.f : .75f; b.step = 0; sfx(S_WARN, .8f); }
+        else if (d > 9) { b.v.x = dir.x * 3.4f * haste; b.v.z = dir.z * 3.4f * haste; } else b.v.x = b.v.z = 0;
+    } else if (b.st == B_WARN) {
+        b.v.x = b.v.z = 0; b.sqv += (.72f - b.sq) * 260 * dt; if (b.attack == A_CHARGE && R.f() < dt * 40) burst(b.p + vec3{0, .3f, 0}, PT_SMOKE, 1, {.4f, .35f, .3f, .7f}, 3, 1.2f, .7f, 0, false);
+        if (b.t <= 0) { b.st = B_ACT; b.step = 0; b.t = 0; if (b.attack == A_SLAM) { float jt = 1.05f; b.v = {k.x / jt, 9.5f, k.z / jt}; b.air = true; b.sqv = 6; strikes.push_back({p, r * 1.25f, jt, jt, D.dmg, col}); } if (b.attack == A_CHARGE) b.v = dir * 21, b.t = 1.25f, sfx(S_ROAR, .6f, 1.2f); }
+    } else if (b.st == B_ACT) {
+        auto done = [&](float rest) { b.st = B_IDLE; b.t = rest; };
+        switch (b.attack) {
+        case A_SLAM: if (!b.air) done(1.5f); break;
+        case A_VOLLEY: if (b.t <= 0) { vec3 o = b.p + vec3{0, r * .55f, 0}; vec3 q = norm(p + vec3{0, 1, 0} + v * (d / 20) - o); shot(q, 18, .42f); sfx(S_ZAP, .6f); b.t = .22f; b.sq = .85f; if (++b.step >= (rage ? 9 : 6)) done(1.3f); } break;
+        case A_RING: if (b.t <= 0) { int n = rage ? 20 : 14; for (int i = 0; i < n; i++) { float a = (i + b.step * .5f) * TAU / n; shot(norm(vec3{cosf(a), -.10f, sinf(a)}), 10, .40f); } sfx(S_ZAP, .8f, .7f); b.t = .55f; b.sq = .75f; if (++b.step >= (rage ? 4 : 3)) done(1.6f); } break;
+        case A_CHARGE: if (b.t <= 0 || dist2d(b.p, arena) > 25) { b.v = {0, 0, 0}; ring(D.dmg * .7f); if (rage && b.step++ < 1) { b.st = B_WARN; b.t = .7f; } else done(1.8f); } else if (d < r * .75f + .6f && fabsf(p.y - b.p.y) < r) hitPlayer(D.dmg * 1.25f, D.name, b.p); break;
+        case A_SUMMON: for (int i = 0; i < 3; i++) { Foe f; f.biome = b.biome; float a = i * TAU / 3 + time; f.p = arena + vec3{cosf(a) * 14, 0, sinf(a) * 14}; f.p.y = W.height(f.p.x, f.p.z); f.maxHp = f.hp = BI[b.biome].foeHp * .7f; f.seed = R.f(); foes.push_back(f); burst(f.p + vec3{0, .8f, 0}, PT_SMOKE, 12, {.1f, .08f, .16f, .8f}, 2, 1.1f, 1, -.5f, false); } sfx(S_ROAR, .7f, 1.4f); done(2.2f); break;
+        case A_STRIKE: if (b.t <= 0) { vec3 q = p + vec3{v.x * .5f, 0, v.z * .5f}; if (b.step % 2) q += vec3{R.f(-6, 6), 0, R.f(-6, 6)}; strikes.push_back({q, 2.6f, 1.05f, 1.05f, D.dmg, col}); sfx(S_WARN, .4f, 1.5f); b.t = .32f; if (++b.step >= (rage ? 11 : 7)) done(1.6f); } break;
+        }
+    }
+    b.v.y -= 19 * dt; b.p += b.v * dt; float gy = W.height(b.p.x, b.p.z);
+    if (b.p.y <= gy) { b.p.y = gy; if (b.air) { b.air = false; b.v = {0, 0, 0}; b.sqv = -9; ring(b.st == B_ACT ? D.dmg * .8f : 0); } b.v.y = 0; }
+    vec3 off = b.p - arena; off.y = 0; float keep = 1.2f + r * .6f; if (!b.air && b.p.y < arena.y + 1 && len(off) < keep) { off = (len(off) > .05f ? norm(off) : vec3{0, 0, 1}) * keep; b.p.x = arena.x + off.x; b.p.z = arena.z + off.z; } // the bell altar is solid
+    if (len(off) > 26) { off = norm(off) * 26; b.p.x = arena.x + off.x; b.p.z = arena.z + off.z; }
+    b.sqv += (1 - b.sq) * 150 * dt; b.sqv -= b.sqv * damp(9, dt); b.sq = clampf(b.sq + b.sqv * dt, .6f, 1.4f);
+    if (d < r * .62f + .5f && p.y < b.p.y + r * .9f) { hitPlayer(D.dmg, D.name, b.p); float m = r * .62f + .5f; vec3 o = d > .05f ? dir : vec3{0, 0, 1}; p.x = b.p.x + o.x * m; p.z = b.p.z + o.z * m; }
+}
+void Game::updateShots(float dt) {
+    for (auto& s : shots) {
+        s.life -= dt; if (s.foe && s.dmg > 0 && boss.on) s.v.y -= 1.2f * dt; s.p += s.v * dt;
+        if (s.foe) { if (len(s.p - (p + vec3{0, .95f, 0})) < s.r + .62f) { hitPlayer(s.dmg, "You were blasted", s.p); s.life = -1; } }
+        else {
+            for (auto& f : foes) if (len(s.p - (f.p + vec3{0, .7f, 0})) < .95f && s.life > 0) { f.hp -= s.dmg; f.flash = .12f; f.v += norm(vec3{s.v.x, 0, s.v.z}) * 2.4f; s.life = -1; sfx(S_HIT, .6f, R.f(.9f, 1.2f)); popup(f.p + vec3{R.f(-.3f, .3f), 1.7f, 0}, std::to_string(int(s.dmg + .5f)), {1, .85f, .55f, 1}); burst(s.p, PT_GLOW, 6, c4(SPARK), 4, .13f, .35f, 4); }
+            if (boss.on && s.life > 0) { float r = BOSS[boss.biome].size; if (len(s.p - (boss.p + vec3{0, r * .52f, 0})) < r * .72f) { hurtBoss(s.dmg, s.p); s.life = -1; if (!boss.on) return; } }
+            for (auto& l : lings) if (!l.tame && s.life > 0 && len(s.p - l.p - vec3{0, .3f, 0}) < .6f) { l.startle = 3; s.life = -1; } // sparks only spook them
+        }
+        if (s.life > 0 && s.p.y < W.height(s.p.x, s.p.z)) { s.life = -1; burst(s.p, PT_GLOW, 5, c4(s.col, .8f), 3, .14f, .35f, 4); }
+        if (s.life > 0) W.near(s.p.x, s.p.z, [&](const Collider& c) { if (s.p.y < c.top && hypotf(s.p.x - c.x, s.p.z - c.z) < c.r) { s.life = -1; burst(s.p, PT_GLOW, 5, c4(s.col, .8f), 3, .14f, .35f, 4); } });
+    }
+    std::erase_if(shots, [](const Shot& s) { return s.life <= 0; });
+    for (auto& s : strikes) { s.t -= dt; if (s.t <= 0) { vec3 q = s.p; q.y = W.height(q.x, q.z); burst(q, PT_STREAK, 5, c4(s.col), 2, 3.6f, .35f); burst(q + vec3{0, .3f, 0}, PT_GLOW, 26, c4(s.col), 8, .35f, .7f, 6); burst(q, PT_SMOKE, 10, {.3f, .28f, .3f, .7f}, 4, 1.5f, 1, 0, false); float d = dist2d(p, q); sfx(S_SLAM, .7f * sat(1 - d / 50), 1.3f); shake = std::min(1.f, shake + .3f * sat(1 - d / 20)); if (d < s.r && p.y < q.y + 3) hitPlayer(s.dmg, boss.on ? BOSS[boss.biome].name : "Struck by lightning", q); } }
+    std::erase_if(strikes, [](const Strike& s) { return s.t <= 0; });
+    for (auto& r : rings) { r.r += r.speed * dt; float d = dist2d(p, r.p); if (!r.hit && r.dmg > 0 && fabsf(d - r.r) < .8f) { if (p.y - W.height(p.x, p.z) < .55f) hitPlayer(r.dmg, "A shockwave knocked you out", r.p); r.hit = p.y - W.height(p.x, p.z) < .55f; } }
+    std::erase_if(rings, [](const Ring& r) { return r.r > r.maxR; });
+}
+void Game::updateHazards(float dt) {
+    if (hp <= 0) return; bool boots = shop[SU_BOOTS], mask = shop[SU_MASK];
+    bool stuck = false;
+    for (auto& q : W.pools) if (q.kind != ICE && hypotf(q.x - p.x, q.z - p.z) < q.r - .8f && p.y < q.y + .25f) {
+        if (q.kind == LAVA) { hitPlayer((boots ? 8 : 34) * dt, "Lava does not make a good bath", p, true); burnT = 1; if (ground) v.y = 4.5f, ground = false; if (R.f() < dt * 30) burst(p, PT_GLOW, 2, {1, .45f, .08f, 1}, 3, .3f, .7f, -2); }
+        else if (q.kind == QUICKSAND) { stuck = true; float k = damp(9, dt); v.x *= 1 - k; v.z *= 1 - k; if (hypotf(v.x, v.z) < .9f && ground) sink += dt; if (sink > .5f && hintT <= 0) say("Quicksand! Keep moving and jump"); if (sink > 1.6f) hitPlayer(16 * dt, "The quicksand swallowed you", p, true); if (R.f() < dt * 8) burst(p, PT_RING, 1, {.75f, .55f, .28f, .6f}, .5f, .3f, .8f); }
+        else if (!mask) { hitPlayer(17 * dt, "The poison pool got you", p, true); if (R.f() < dt * 16) burst(p, PT_GLOW, 1, {.6f, .2f, 1, .8f}, 2, .3f, .8f, -1); }
+        v.x *= 1 - damp(3, dt); v.z *= 1 - damp(3, dt); }
+    sink = stuck ? sink : 0;
+    if (burnT > 0) { burnT -= dt; hitPlayer((boots ? 1.f : 4.f) * dt, "You burned to a crisp", p, true); }
+    for (auto& q : W.vents) { float d = dist2d(q.p, p); if (d > 90) continue; float t = fmodf(time + q.phase, 6.f); bool on = t < 2.2f;
+        if (on && R.f() < dt * 26) { bool L = q.kind == LAVA; vec4 c = L ? vec4{1, .40f, .06f, .9f} : q.kind == GAS ? vec4{.62f, .78f, .20f, .70f} : vec4{.55f, .16f, .80f, .75f}; float l = R.f(.8f, 1.4f); parts.push_back({q.p + vec3{R.f(-.2f, .2f), .7f, R.f(-.2f, .2f)}, {R.f(-.8f, .8f), R.f(4, 7), R.f(-.8f, .8f)}, l, l, L ? .3f : .6f, L ? .1f : 2.0f, c, L ? PT_GLOW : PT_SMOKE, L ? 7.f : .5f, R.f(-1, 1), L}); }
+        if (on && d < 2.5f && p.y < q.p.y + 5 && !(q.kind != LAVA && mask)) hitPlayer((q.kind == LAVA ? (boots ? 7 : 26) : 15) * dt, q.kind == LAVA ? "A fire vent cooked you" : q.kind == GAS ? "Marsh gas put you to sleep" : "You breathed in a toxic vent", p, true); }
+    for (auto& q : W.spikes) if (dist2d(q.p, p) < q.r && fabsf(p.y - q.p.y) < 1.4f) hitPlayer(q.dmg, "Mind the thorns", q.p);
+    int b = W.biome(p.x, p.z);
+    // Gloom: the Hollow drains you unless a mushroom, pool of light or lantern is near.
+    float w[BIOMES]; W.weights(p.x, p.z, w); bool dark = w[HOLLOW] > .6f && !shop[SU_LANTERN] && lampNear <= 0;
+    if (dark) for (auto& g : W.glows) if (!g.night && !g.fire && dist2d(g.p, p) < g.r * .55f) dark = false; if (boss.on) dark = false;
+    gloom = clampf(gloom + (dark ? dt / 7 : -dt / 2), 0, 1); if (gloom >= 1) { hitPlayer(9 * dt, "The gloom swallowed you", p, true); } if (dark && gloom > .3f && hintT <= 0) say("The gloom is closing in. Get to a glowing mushroom!");
+    // Frostmere: warm up at a fire, or wear the coat. Nights are colder.
+    bool chill = w[FROST] > .6f && !shop[SU_COAT] && !boss.on; float warm = 1; if (chill) for (auto& g : W.glows) if (g.fire && dist2d(g.p, p) < 9) chill = false, warm = 4; for (auto& l : lings) if (l.tame && l.pen < 0 && (l.sp == EMBLING || l.sp == DRAKELING) && dist2d(l.p, p) < 5) chill = false;
+    cold = clampf(cold + (chill ? dt / (isNight() ? 24.f : 38.f) : -dt * warm / 8), 0, 1); if (cold >= 1) hitPlayer(7 * dt, "You froze solid", p, true); if (chill && cold > .35f && hintT <= 0) say(cold > .8f ? "You are freezing! Run to a fire" : "It is getting cold. Look for a fire bowl");
+    // Highfell lightning.
+    if (b == HIGHFELL && !boss.on) { strikeT -= dt; if (strikeT <= 0) { strikeT = R.f(3.5f, 8); vec3 q = p + vec3{R.f(-7, 7) + v.x * .6f, 0, R.f(-7, 7) + v.z * .6f}; strikes.push_back({q, 2.8f, 1.5f, 1.5f, 24, {.65f, .80f, 1.f}}); sfx(S_WARN, .35f, 1.6f); } }
+}
+void Game::updateAmbient(float dt) {
+    bool night = hour > 19.4f || hour < 5.4f; int b = W.biome(p.x, p.z); ambT += dt * (b == HOLLOW || b == VIOLET || b == CINDER || b == BLOSSOM || b == DUNES ? 34.f : b == FROST ? 60.f : 20.f);
+    while (ambT > 1) { ambT -= 1; float a = R.f(0, TAU), d = R.f(3, 26); vec3 q{p.x + cosf(a) * d, 0, p.z + sinf(a) * d}; q.y = std::max(W.height(q.x, q.z), 0.f) + R.f(.3f, 5); float l = R.f(3, 6); auto put = [&](vec3 vv, float s, vec4 c, int t, bool add) { parts.push_back({q, vv, l, l, s, s, c, t, 0, R.f(-1.5f, 1.5f), add}); };
+        if (b == HOLLOW) put({R.f(-.3f, .3f), R.f(.05f, .4f), R.f(-.3f, .3f)}, .07f, R.f() < .7f ? vec4{.25f, 1, .7f, .8f} : vec4{.5f, .6f, 1, .8f}, PT_GLOW, true);
+        else if (b == VIOLET) put({R.f(-.4f, .4f), R.f(.1f, .5f), R.f(-.4f, .4f)}, .06f, {.75f, .35f, 1, .7f}, PT_GLOW, true);
+        else if (b == CINDER) put({R.f(.2f, 1), R.f(.5f, 1.8f), R.f(-.4f, .4f)}, .05f, {1, .42f, .08f, .9f}, PT_GLOW, true);
+        else if (b == FROST) { q.y += 3; put({R.f(.4f, 1.6f), R.f(-1.7f, -.9f), R.f(-.5f, .5f)}, R.f(.035f, .065f), {.86f, .93f, 1, .85f}, PT_GLOW, false); }
+        else if (b == DUNES && !night) { q.y = std::max(W.height(q.x, q.z), 0.f) + R.f(.1f, 1.6f); l = R.f(1, 2.4f); put({R.f(5, 9), R.f(.0f, .4f), R.f(1.5f, 3)}, R.f(.03f, .05f), {.92f, .74f, .46f, .55f}, PT_GLOW, false); }
+        else if (b == BLOSSOM) put({R.f(.5f, 1.8f), R.f(-.8f, -.25f), R.f(.1f, .9f)}, .085f, R.f() < .7f ? vec4{.98f, .56f, .66f, .95f} : vec4{1.f, .86f, .88f, .95f}, PT_PETAL, false);
+        else if (b == FEN) put({R.f(-.4f, .4f), R.f(-.1f, .3f), R.f(-.4f, .4f)}, .065f, R.f() < .75f ? vec4{1.f, .72f, .20f, .85f} : vec4{.62f, 1.f, .30f, .8f}, PT_GLOW, true);
+        else if (night) put({R.f(-.5f, .5f), R.f(-.2f, .3f), R.f(-.5f, .5f)}, .06f, {.85f, 1, .35f, .8f}, PT_GLOW, true);
+        else if (b != SHORE) put({R.f(.6f, 1.6f), R.f(-.6f, -.1f), R.f(.2f, .8f)}, .07f, R.f() < .5f ? vec4{.75f, .45f, .52f, .9f} : vec4{.80f, .78f, .66f, .9f}, PT_PETAL, false); }
+    for (auto& q : parts) { q.life -= dt; q.v.y -= q.grav * dt; q.p += q.v * dt; if (q.type != PT_PETAL && q.grav != 0) q.v = q.v * (1 - damp(1.2f, dt)); }
+    std::erase_if(parts, [](const Part& q) { return q.life <= 0; });
+}
+
+// ---------------------------------------------------------------- interaction and quests
+enum { I_NONE, I_PLOT, I_MARKET, I_SHOP, I_HOUSE, I_ALTAR, I_LOOT, I_NODE, I_BENCH, I_PAD };
+static const char* const VERB[MATERIALS] = {"Chop wood", "Break stone", "Cut fibre", "Dig clay", "Mine iron ore", "Tap sap", "Break off a shard", "Scoop sand"};
+void Game::findInteract() {
+    prompt.clear(); interactKind = I_NONE; float best = 3.2f; vec3 a = aim();
+    auto test = [&](vec3 q, float r, int k, int i, const std::string& s) { vec3 d = q - eye(); float l = len(d); if (l < r && l < best + r && dot(d * (1 / l), a) > .55f) { best = l; interactKind = k; interactIdx = i; prompt = s; } };
+    for (int i = 0; i < PLOTS; i++) if (std::none_of(lings.begin(), lings.end(), [&](const Ling& l) { return l.pen == i && l.born > 0; })) test(W.plot[i].plaque + vec3{0, 1.3f, 0}, 4.2f, I_PLOT, i, plot[i].type == P_EMPTY ? "Build here" : plot[i].type == P_PEN ? "Manage pen" : "Manage garden");
+    test(W.market + vec3{0, 1.4f, -1}, 4.2f, I_MARKET, 0, "Market"); test(W.shop + vec3{0, 1.4f, -1}, 4.2f, I_SHOP, 0, "Workshop"); test(W.house + vec3{0, 1.7f, 4.1f}, 4.f, I_HOUSE, 0, "Sleep until morning");
+    if (!boss.on) for (int b = 0; b < BIOMES; b++) test(W.arena[b] + vec3{0, 1.6f, 0}, 4.2f, I_ALTAR, b, bossDown[b] ? "Ring the bell to go home" : std::string("Ring the bell to face ") + BOSS[b].name);
+    for (size_t i = 0; i < loot.size(); i++) if (!loot[i].open) test(loot[i].p + vec3{0, .5f, 0}, 3.4f, I_LOOT, int(i), "Open chest");
+    for (size_t i = 0; i < W.nodes.size(); i++) if (auto& n = W.nodes[i]; n.back <= 0 && fabsf(n.p.x - p.x) < 5 && fabsf(n.p.z - p.z) < 5) test(n.p + vec3{0, .45f, 0}, 3.5f, I_NODE, int(i), VERB[n.mat]);
+    test(W.bench + vec3{0, 1.2f, .4f}, 4.2f, I_BENCH, 0, "Workbench");
+    for (int i = 0; i < MACHINES; i++) { const auto& q = mach[i]; int k = partAt(i, std::min(q.level, 2), q.nailed); std::string s = q.level ? MACH[i].name : std::string("Blueprint: ") + MACH[i].name;
+        if (q.nails > 0) s = q.nails > 1 ? "Hammer it in" : "Hammer it in, one more"; else if (q.level < 3 && k >= 0 && parts_[k] > 0 && (working == i || (!q.level))) s = std::string("Put on ") + PART[k].name + ", " + std::to_string(q.nailed + 1) + " of " + std::to_string(partsTotal(i, q.level)); test(W.pad[i] + vec3{0, 1.2f, -1.2f}, 4.8f, I_PAD, i, s); }
+    if (interactKind != I_NODE) spotNode = -1; else if (spotNode != interactIdx) { spotNode = interactIdx; const auto& n = W.nodes[size_t(spotNode)]; float an = atan2f(p.x - n.p.x, p.z - n.p.z) + R.f(-.9f, .9f); spot = n.p + vec3{sinf(an) * .62f, R.f(.25f, .75f), cosf(an) * .62f} * n.size; }
+}
+void Game::doInteract() {
+    switch (interactKind) {
+    case I_PLOT: panel = PANEL_PLOT; panelPlot = interactIdx; sfx(S_CLICK); break;
+    case I_MARKET: panel = PANEL_MARKET; sfx(S_CLICK); break;
+    case I_SHOP: panel = PANEL_SHOP; sfx(S_CLICK); break;
+    case I_HOUSE: sleep(); break; case I_NODE: hitNode(interactIdx); break; case I_BENCH: panel = PANEL_BENCH; sfx(S_CLICK); break; case I_PAD: workPad(interactIdx); break;
+    case I_ALTAR: if (bossDown[interactIdx]) travel({0, 4, -16}), yaw = 0; else startBoss(interactIdx); break;
+    case I_LOOT: { auto& t = loot[size_t(interactIdx)]; t.open = true; tot.treasure++; int b = W.biome(t.p.x, t.p.z), c = 40 + 35 * RICH[b] + R.i(40); earn(c); popup(t.p + vec3{0, 1.2f, 0}, "+" + std::to_string(c), c4(GOLD)); int sp = nativeOf(b); for (int i = 0; i < 4; i++) { Item it; it.id = {K_RUBY, int8_t(sp)}; it.p = t.p + vec3{0, .8f, 0}; it.v = {R.f(-2, 2), 5, R.f(-2, 2)}; items.push_back(it); } sfx(S_COIN); sfx(S_QUEST, .6f); burst(t.p + vec3{0, .8f, 0}, PT_SPARK, 30, c4(GOLD), 5, .3f, 1.2f, 3); break; }
+    default: break;
+    }
+}
+void Game::updateQuests(float dt) {
+    questT += dt; if (quest < int(QUESTS.size()) && QUESTS[size_t(quest)].have(*this) >= QUESTS[size_t(quest)].goal) { int r = 30 + 25 * quest; toast(std::string("Done: ") + QUESTS[size_t(quest)].title + ", +" + std::to_string(r)); earn(r); quest++; while (quest < questHad && QUESTS[size_t(quest)].have(*this) >= QUESTS[size_t(quest)].goal) quest++; questT = 0; sfx(S_QUEST); }
+}
+void Game::update(const Input& in, float dt) {
+    if (panel == PANEL_NONE && watch > 0) { watch -= dt; if (fabsf(in.dyaw) + fabsf(in.dpitch) > .004f) watch = 0; else { vec3 k = watchAt + right() * .7f + vec3{0, .55f, 0} - eye(); yaw += wrapAngle(atan2f(k.x, k.z) - yaw) * damp(5, dt); pitch += (atan2f(k.y, hypotf(k.x, k.z)) - pitch) * damp(5, dt); } }
+    time += dt; hurt = mix(hurt, 0, damp(2.5f, dt)); black = std::max(0.f, black - dt * .9f); iframes -= dt; shake = mix(shake, 0, damp(4.5f, dt)); banner -= dt; bannerIn += dt; hintT -= dt; bagT -= dt * 4; coinPop = std::max(0.f, coinPop - dt * 3); coinShow += (coins - coinShow) * damp(7, dt);
+    for (auto& t : toasts) t.t -= dt; std::erase_if(toasts, [](const Toast& t) { return t.t <= 0; }); for (auto& q : popups) q.t += dt, q.p.y += dt * .9f; std::erase_if(popups, [](const Popup& q) { return q.t > 1.3f; });
+    Beds bd; bd.master = g_set.volume;
+    if (panel == PANEL_TITLE || panel == PANEL_WIN) { bd.wind = .3f; bd.night = .5f; audioBeds(bd); hour = panel == PANEL_TITLE ? fmodf(hour + dt * .10f, 24) : hour; updateAmbient(dt); return; }
+    if (panel == PANEL_PAUSE || panel == PANEL_SETTINGS || panel == PANEL_HELP || panel == PANEL_MAP || panel == PANEL_BOOK) { bd.wind = .15f; audioBeds(bd); return; }
+    if (panel == PANEL_DEAD) { deadT += dt; audioBeds(bd); if (deadT > 5.5f || (deadT > 1.6f && (in.interact || in.jump))) respawn(); return; }
+    hour += dt / DAY_SECONDS * 24; if (hour >= 24) hour -= 24, day++;
+    Input i2 = in; if (panel != PANEL_NONE) i2 = Input();
+    updatePlayer(i2, dt); if (panel == PANEL_DEAD) return; updateHorn(i2, dt); updatePlants(dt); updateLings(dt); updateItems(dt); updateNodes(dt); updateMachines(dt); updateCraft(dt); updateFoes(dt); updateBoss(dt); updateShots(dt); updateHazards(dt); updateAmbient(dt); updateQuests(dt);
+    if (panel == PANEL_NONE) { findInteract(); if (in.interact) doInteract(); } else prompt.clear();
+    saveT += dt; if (saveT > 45 && !boss.on && panel == PANEL_NONE) saveT = 0, save();
+    float n = hour > 20 || hour < 5 ? 1.f : hour > 18.5f ? (hour - 18.5f) / 1.5f : hour < 6.5f ? (6.5f - hour) / 1.5f : 0.f; float w[BIOMES]; W.weights(p.x, p.z, w);
+    float sea = sat(1 - p.y / 12) * (w[SHORE] + .25f * sat((hypotf(p.x, p.z) - 480) / 150)); bd.suck = suckT; bd.wind = .16f + .5f * w[HIGHFELL] + .1f * w[HOLLOW] + .55f * w[FROST] + .35f * w[DUNES]; bd.night = n * (w[MEADOW] + w[SHORE] * .5f + w[VIOLET] * .5f + w[BLOSSOM] + w[FEN] * 1.2f) * .8f; bd.sea = sat(sea); bd.rumble = w[CINDER] * .6f; bd.boss = boss.on ? 1.f : 0.f; bd.gloom = std::max(w[HOLLOW] * .5f, gloom); bd.scale = w[HOLLOW] > .5f || w[VIOLET] > .5f || w[CINDER] > .5f || w[FEN] > .5f ? 1 : 0; audioBeds(bd);
+}
+
+// ---------------------------------------------------------------- what to draw
+void Game::scene(Scene& s) {
+    s.clear(); s.time = time; s.hour = hour; s.feet = p; s.mill = time * .5f; s.underwater = false; s.hurt = hurt; s.gloom = gloom; s.cold = cold; s.black = black; s.roll = 0;
+    if (panel == PANEL_TITLE) { float a = time * .035f + 2.4f; s.cam = {cosf(a) * 46, 0, sinf(a) * 40 - 4}; s.cam.y = std::max(W.height(s.cam.x, s.cam.z) + 4.5f, 10.f); vec3 k = vec3{0, 6.2f, -10} - s.cam; s.yaw = atan2f(k.x, k.z); s.pitch = atan2f(k.y, hypotf(k.x, k.z)); s.fov = 1.0f; s.vm.show = false; s.hurt = s.gloom = s.cold = 0; }
+    else {
+        s.cam = eye() + vec3{0, ground ? .045f * sinf(bob * 2) : 0, 0} + right() * (ground ? .03f * cosf(bob) : 0); float q = shake * shake * .06f; s.yaw = yaw + q * sinf(time * 61); s.pitch = clampf(pitch + q * sinf(time * 53 + 1), -1.5f, 1.5f); s.roll = q * .6f * sinf(time * 47); s.fov = 1.10f + .13f * fovKick - .03f * suckT;
+        if (panel == PANEL_DEAD) { float t = sat(deadT / 1.3f); s.cam.y = mix(s.cam.y, p.y + .35f, t * t); s.roll = t * .5f; s.black = sat((deadT - .5f) / 1.1f); }
+        float bx = .012f * cosf(bob), by = .012f * fabsf(sinf(bob)), jit = suckT * .0035f; s.vm.show = panel != PANEL_DEAD;
+        s.vm.m = translate({.40f + bx - sway[0] * .5f + jit * sinf(time * 70), -.335f - by - sway[1] * .4f + jit * cosf(time * 83) - .012f * sinf(time * 1.3f), -.66f + recoil * .09f + suckT * .02f}) * rotY(.30f - sway[0]) * rotX(.10f + sway[1] + recoil * .10f) * rotZ(suckT * .05f * sinf(time * 9)) * scale({.48f, .48f, .48f * (1 - .05f * recoil)});
+        if (swingT > 0) { float t = 1 - swingT / .34f, a = t < .35f ? -1.1f * sinf(t / .35f * PI / 2) : mix(-1.1f, .75f, smooth(.35f, .55f, t)) * (1 - smooth(.7f, 1, t)); s.vm.hand = true; s.vm.m = translate({.30f, -.36f + .10f * sinf(t * PI), -.62f}) * rotY(.18f) * rotZ(.25f) * rotX(-a) * scale({.62f, .62f, .62f}); } else s.vm.hand = false;
+        ItemId id = sel < SLOTS && bag[sel].n > 0 ? bag[sel].id : ItemId{}; s.vm.hasFill = bool(id) || sel == SLOTS; s.vm.fill = sel == SLOTS ? vec3{.75f, .38f, .08f} * (.25f + spark / 53) : id.kind == K_FOOD ? FD[id.sp].col * .42f : id.kind == K_RUBY ? SP[id.sp].rubyCol * .45f : SP[id.sp].color * .6f;
+        if (shop[SU_LANTERN]) s.lights.push_back({eye() + aim() * .8f, 17, vec3{1.25f, .82f, .42f} * std::max(sat((hour > 19 || hour < 6) ? 1.f : 0.f), biome == HOLLOW ? 1.f : 0.f)}); else if (hour > 19.6f || hour < 5.6f || biome == HOLLOW) s.lights.push_back({eye() + aim() * .8f, 9, {.42f, .30f, .18f}});
+    }
+    vec3 cam = s.cam; auto near_ = [&](vec3 q, float d) { return dist2d(q, cam) < d; };
+    for (auto& l : lings) if (l.born > 0) drawMix(s, l); else if (near_(l.p, 130)) { float z = l.size() * l.grow, w = z / sqrtf(l.sq * std::max(l.flat, .4f)), br = 1 + .025f * sinf(time * 2.4f + l.seed * 20); float mood = l.happy > 0 ? 1.f : l.sp == GRUMPLING || (l.tame && l.hunger > .8f) ? 2.f : 0.f; if (l.sp == LUMLING) { float n = isNight() || biome == HOLLOW ? 1.f : .25f; s.lights.push_back({l.p + vec3{sinf(l.yaw) * .4f, 1, cosf(l.yaw) * .4f}, l.tame ? gift(LUMLING) + 4 : 9, vec3{1.3f, .95f, .45f} * n}); } if (l.sp == COMETLING) s.lights.push_back({l.p + vec3{0, .6f, 0}, 8, {.75f, .5f, .95f}}); s.add(ME_LING0 + l.sp, l.p, l.yaw, {w, z * l.sq * l.flat * br, w}, {1, 1, 1}, mood * 2 + (l.blink > 0 ? .95f : 0), l.seed); s.discs.push_back({l.p, z * .95f, 4, {0, 0, 0, .42f}, 0}); }
+    for (auto& f : foes) { float g = f.fade * (f.biome == CINDER ? .95f : 1.05f); s.add(ME_SHADE, f.p, f.yaw, {g / sqrtf(f.sq), g * f.sq, g / sqrtf(f.sq)}, BI[f.biome].foe, f.flash > 0 ? -1.f : 0.f, f.seed); s.discs.push_back({f.p, .95f, 4, {0, 0, 0, .5f}, 0}); }
+    if (boss.on) { const BossDef& D = BOSS[boss.biome]; float r = D.size, w = r / sqrtf(boss.sq), h = r * boss.sq; s.add(ME_BOSS, boss.p, boss.yaw, {w, h, w}, D.col, boss.flash > 0 ? -.01f : 2.f, .4f); vec3 top = boss.p + vec3{0, h * 1.02f, 0}; s.add(ME_BOSS_CROWN, top, boss.yaw + time * .3f, {r, r, r});
+        const int orn[BIOMES] = {ME_BRAMBLE, ME_CORAL, ME_CRYSTAL, ME_CRYSTAL, ME_GLOWPLANT, ME_CRYSTAL, ME_ICESPIRE, ME_BARREL, ME_BIGFLOWER, ME_GLOWPLANT}; const vec3 oc[BIOMES] = {{1, 1, 1}, {.60f, .22f, .22f}, {.65f, .25f, .95f}, {1, .40f, .06f}, {.5f, .4f, 1.f}, {.6f, .75f, 1.f}, {.45f, .78f, 1.f}, {.32f, .42f, .14f}, {.98f, .42f, .58f}, {1.f, .70f, .20f}}; float os = r * (boss.biome == BLOSSOM ? .24f : boss.biome == DUNES ? .62f : orn[boss.biome] == ME_BRAMBLE ? .28f : .34f); s.add(orn[boss.biome], top - vec3{0, r * .08f, 0}, boss.yaw, {os, os, os}, oc[boss.biome]); s.lights.push_back({boss.p + vec3{0, r, 0}, 15, bright(oc[boss.biome]) * .9f}); s.discs.push_back({boss.p, r, 4, {0, 0, 0, .55f}, 0}); }
+    for (auto& i : items) if (near_(i.p, 90)) { bool rb = i.id.kind == K_RUBY; float z = rb ? 1.35f : 1.f; s.add(rb ? int(ME_RUBY) : ME_FOOD0 + i.id.sp, i.p + vec3{0, rb ? .10f + .05f * sinf(time * 2 + i.p.x) : 0, 0}, i.spin, {z, z, z}, rb ? SP[i.id.sp].rubyCol : vec3{1, 1, 1}); }
+    for (auto& q : W.plants) if (near_(q.p, FD[q.sp].form == TREE ? 260.f : 130.f)) {
+        float g = q.size * smooth(0, 1, q.growth) * .94f + .06f; const FoodDef& S = FD[q.sp];
+        if (S.form == TREE) s.add(S.tall ? ME_PLANT_PEAR : ME_PLANT_TREE, q.p, q.yaw, {g, g, g}, S.leaf); else if (S.form == BUSH) s.add(ME_PLANT_BUSH, q.p, q.yaw, {g, g, g}, S.leaf); else s.add(ME_FERN, q.p, q.yaw, vec3{.42f, .30f, .42f} * g, S.leaf);
+        if (q.growth > .9f) for (int i = 0; i < q.count; i++) if (q.ripe[i] > .12f) { vec3 o = fruitOffset(q.sp, i) * q.size; float c = cosf(q.yaw), n = sinf(q.yaw), z = 1.15f * powf(sat(q.ripe[i]), .6f); s.add(ME_FOOD0 + q.sp, q.p + vec3{o.x * c + o.z * n, o.y, -o.x * n + o.z * c}, i * 1.3f, {z, z, z}); } }
+    for (auto& t : loot) if (near_(t.p, 140)) { s.add(ME_CHEST, t.p, t.p.x, {1, t.open ? .55f : 1, 1}); if (!t.open) s.lights.push_back({t.p + vec3{0, 1, 0}, 5, {.8f, .5f, .15f}}); }
+    drawMachines(s);
+    for (int i = 0; i < PLOTS; i++) {
+        vec3 c = W.plot[i].c; auto& q = plot[i]; if (!near_(c, 230)) continue; const vec3 col[4] = {{.12f, .52f, .48f}, {.44f, .22f, .62f}, {.55f, .28f, .24f}, {.20f, .36f, .62f}}; vec3 k = col[i % 4];
+        if (q.type == P_PEN) {
+            vec3 cr[4] = {{-1, 0, -1}, {1, 0, -1}, {1, 0, 1}, {-1, 0, 1}}; for (int e = 0; e < 4; e++) { vec3 a = c + cr[e] * PEN_HALF, b = c + cr[(e + 1) % 4] * PEN_HALF; s.add(ME_PENPOST, a, e * 1.3f, {1, 1, 1}, k * 1.3f); s.walls.push_back({a, b, 3.6f, c4(k, 1)}); }
+            if (near_(c, 60)) s.lights.push_back({c + vec3{0, 3.4f, 0}, 12, k * (hour > 19 || hour < 6 ? 1.5f : .2f)});
+            if (q.up[PU_FEEDER] || q.up[PU_SILO]) { float z = q.up[PU_SILO] ? 1.75f : 1.1f; s.add(ME_FEEDER, c + vec3{-5, 0, -5}, 0, {z, z, z}); } if (q.up[PU_COLLECT]) s.add(ME_CHEST, c + vec3{5, 0, -5}, -.6f, {1.2f, 1.2f, 1.2f}); if (q.up[PU_MUSIC]) s.add(ME_MUSIC, c + vec3{-5, 0, 5}, 2.2f, {1.2f, 1.2f, 1.2f}); if (q.up[PU_TWIN]) for (int e = 0; e < 4; e++) s.add(ME_RUBY, c + cr[e] * PEN_HALF + vec3{0, 4.42f, 0}, e * 1.3f, {1.7f, 1.7f, 1.7f}, {.95f, .16f, .30f}); // a gem on each post, out of reach so nobody mistakes it for loot
+        } else if (q.type == P_GARDEN) { for (int e = 0; e < 4; e++) for (int h = 0; h < 4; h++) { float t = -PEN_HALF + 1.75f + h * 3.5f; vec3 o = e == 0 ? vec3{t, 0, -PEN_HALF} : e == 1 ? vec3{t, 0, PEN_HALF} : e == 2 ? vec3{-PEN_HALF, 0, t} : vec3{PEN_HALF, 0, t}; s.add(ME_ROCK_B, c + o + vec3{0, -.12f, 0}, h * 2.1f + e, {.95f, .5f, .55f}, {.50f, .45f, .40f}); } if (q.up[GU_WATER]) s.add(ME_FEEDER, c, time * .8f, {.7f, .8f, .7f}); }
+    }
+    for (auto& h : shots) { float z = h.r / .14f; s.add(ME_SPARK, h.p, 0, {z, z, z}, h.col); s.glow.push_back({h.p, h.r * 3.6f, c4(h.col, .5f), PT_GLOW, 0}); if (s.lights.size() < 10) s.lights.push_back({h.p, h.foe ? 6.f : 8.f, h.col * 1.1f}); }
+    for (auto& k : strikes) s.discs.push_back({{k.p.x, W.height(k.p.x, k.p.z), k.p.z}, k.r, 3, c4(k.col, .9f), 1 - k.t / k.total});
+    for (auto& r : rings) if (r.dmg > 0) s.discs.push_back({r.p, r.r, 2, c4(r.col, sat(2 - 2 * r.r / r.maxR)), 0});
+    for (auto& q : parts) { float t = q.life / q.max, a = sat(t * 3) * sat((1 - t) * 8 + (q.type == PT_PETAL || q.max < 1 ? 1 : 0)); Particle o{q.p, mix(q.s1, q.s0, t), {q.col.x, q.col.y, q.col.z, q.col.w * a}, float(q.type), q.type == PT_HEART || q.type == PT_STREAK ? 0 : q.spin * (q.max - q.life)}; if (q.type == PT_STREAK) o.p.y += q.s0 * .8f; (q.add ? s.glow : s.soft).push_back(o); }
+}
+
+// ---------------------------------------------------------------- saving
+static const char* SAVE = "gloamherd.save";
+void Game::save() {
+    std::ostringstream o; auto w = [&](auto x) { o << x << ' '; };
+    w("GLOAM3"); for (int c : {int(SPECIES), int(sizeof(Totals) / sizeof(int)), int(FOODS), int(BIOMES), int(PEN_UPGRADES), int(SHOP_UPGRADES), SLOTS, int(MATERIALS), int(PARTS), int(MACHINES), FOG_N}) w(c); /* how long each list is, so later versions can grow them */ for (float f : {p.x, p.y, p.z, yaw, hp, st, hour}) w(f); w(day); w(coins); w(quest); w(questHad); w(sel); w(int(won)); o << '\n';
+    for (auto& b : bag) w(int(b.id.kind)), w(int(b.id.sp)), w(b.n), w(b.builds.size()); for (auto& b : bag) for (float q : b.builds) w(q); for (int s : shop) w(s); for (bool b : bossDown) w(int(b)); for (bool b : seen) w(int(b)); for (bool b : met) w(int(b)); for (int v_ : level) w(v_); o << '\n';
+    for (auto& q : plot) { w(int(q.type)); w(q.crop); for (bool u : q.up) w(int(u)); for (int f : q.feeder) w(f); for (int c : q.chest) w(c); } o << '\n';
+    static_assert(sizeof(Totals) % sizeof(int) == 0); const int* t = &tot.tamed; for (size_t i = 0; i < sizeof(Totals) / sizeof(int); i++) w(t[i]); o << '\n';
+    int n = 0; for (auto& l : lings) n += l.tame; w(n); for (auto& l : lings) if (l.tame) { w(l.sp); w(l.build); w(l.p.x); w(l.p.y); w(l.p.z); w(l.hunger); w(l.pen); } o << '\n';
+    for (int c : satchel) w(c); for (int c : shed) w(c); for (int c : parts_) w(c); for (int c : pantry) w(c); for (auto& m : mach) w(m.level), w(m.nailed), w(m.nails); o << '\n';
+    w(loot.size()); for (auto& l : loot) w(int(l.open)); o << '\n'; for (uint8_t f : fog) o << char('0' + f); o << "\nEND\n";
+    // Write to a side file first so a crash cannot ruin the old save.
+    std::string tmp = std::string(SAVE) + ".tmp"; { std::ofstream f(tmp, std::ios::binary); f << o.str(); if (!f.good()) { toast("Could not save the game"); return; } } MoveFileExA(tmp.c_str(), SAVE, MOVEFILE_REPLACE_EXISTING); hasSave = true;
+}
+bool Game::load() {
+    std::ifstream f(SAVE, std::ios::binary); std::string tag; if (!(f >> tag) || tag.size() != 6 || tag.substr(0, 5) != "GLOAM" || tag[5] < '1' || tag[5] > '3') return false;
+    // Older versions had shorter lists: the first knew seven species and sixteen totals, the second added combined creatures, the third the far lands and machines.
+    const int ver = tag[5] - '0'; enum { N_SP, N_TOT, N_FOOD, N_BIO, N_PEN, N_SHOP, N_SLOT, N_MAT, N_PART, N_MACH, N_FOG, COUNTS }; int c[COUNTS] = {7, 16, 7, 6, 5, 9, 4, 0, 0, 0, 64};
+    const int most[COUNTS] = {SPECIES, sizeof(Totals) / sizeof(int), FOODS, BIOMES, PEN_UPGRADES, SHOP_UPGRADES, SLOTS, MATERIALS, PARTS, MACHINES, FOG_N}; for (int i = 0; i < (ver == 1 ? 0 : ver == 2 ? 2 : int(COUNTS)); i++) f >> c[i]; if (!f) return false; for (int i = 0; i < COUNTS; i++) if (c[i] < 0 || c[i] > most[i]) return false;
+    Game g; g.panel = panel; g.reset(); int won_ = 0, x = 0; f >> g.p.x >> g.p.y >> g.p.z >> g.yaw >> g.hp >> g.st >> g.hour >> g.day >> g.coins >> g.quest; if (ver == 3) f >> g.questHad; f >> g.sel >> won_; g.won = won_;
+    auto ints = [&](int* to, int n) { for (int i = 0; i < n; i++) f >> to[i]; }; auto flags = [&](bool* to, int n) { for (int i = 0; i < n; i++) f >> x, to[i] = x; };
+    for (int i = 0; i < c[N_SLOT]; i++) { auto& b = g.bag[i]; int k, s; f >> k >> s >> b.n; size_t nb = 0; if (ver > 1) f >> nb; if (!f || nb > 999 || k < 0 || k > K_LING || s < 0 || s >= (k == K_FOOD ? int(FOODS) : int(SPECIES))) return false; b.builds.assign(nb, 1); b.id = {Kind(k), int8_t(s)}; }
+    for (auto& b : g.bag) for (float& q : b.builds) f >> q, q = clampf(q, .5f, 2);
+    ints(g.shop, c[N_SHOP]); flags(g.bossDown, c[N_BIO]); flags(g.seen, c[N_BIO]); flags(g.met, c[N_SP]); if (ver > 1) ints(g.level, c[N_SP]); for (int& q : g.level) q = std::clamp(q, 0, 3);
+    for (auto& q : g.plot) { f >> x; q.type = PlotType(x); f >> q.crop; flags(q.up, c[N_PEN]); ints(q.feeder, c[N_FOOD]); ints(q.chest, c[N_SP]); if (q.crop >= STEW) return false; }
+    ints(&g.tot.tamed, c[N_TOT]);
+    int n = 0; f >> n; if (!f || n < 0 || n > 5000) return false; g.lings.clear(); for (int i = 0; i < n; i++) { Ling l; f >> l.sp; if (ver > 1) f >> l.build; l.build = clampf(l.build, .5f, 2); f >> l.p.x >> l.p.y >> l.p.z >> l.hunger >> l.pen; if (l.sp < 0 || l.sp >= SPECIES || l.pen >= PLOTS) return false; l.tame = true; l.seed = R.f(); l.timer = R.f(0, 2); g.lings.push_back(l); }
+    ints(g.satchel, c[N_MAT]); ints(g.shed, c[N_MAT]); ints(g.parts_, c[N_PART]); if (ver == 3) ints(g.pantry, c[N_FOOD]); for (int i = 0; i < c[N_MACH]; i++) { auto& m = g.mach[i]; f >> m.level >> m.nailed >> m.nails; m.level = std::clamp(m.level, 0, 3); if (m.level == 3 || m.nailed < 0 || m.nailed >= partsTotal(i, m.level)) m.nailed = m.nails = 0; }
+    size_t m = 0; f >> m; for (size_t i = 0; i < m; i++) { f >> x; if (i < g.loot.size()) g.loot[i].open = x; } std::string s, end; f >> s >> end; const int N = c[N_FOG], off = (FOG_N - N) / 2; if (end != "END" || int(s.size()) != N * N) return false; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) g.fog[size_t((j + off) * FOG_N + i + off)] = uint8_t(s[size_t(j * N + i)] - '0'); // the old map sits in the middle of the new one
+    g.coinShow = float(g.coins); if (ver < 3 && g.sel == 4) g.sel = SLOTS; g.sel = std::clamp(g.sel, 0, SLOTS); if (g.sel < SLOTS && g.sel >= g.slots()) g.sel = 0; if (g.hp <= 0) g.hp = 50; g.hasSave = true; g.p.y = std::max(g.p.y, W.height(g.p.x, g.p.z)); for (auto& l : g.lings) l.p.y = std::max(l.p.y, W.height(l.p.x, l.p.z));
+    if (ver < 3) {
+        if (ver == 1 && g.quest > 9) g.quest += 2; // two goals were added in the middle, then two more after the eleventh and three near the end
+        if (g.quest >= 11) { int q = g.quest; g.questHad = q >= 15 ? q + 5 : q >= 14 ? q + 4 : q + 2; g.quest = 11; } g.won = false;
+        CopyFileA(SAVE, "gloamherd_before_far_lands.save", TRUE); g.toast("New: four far lands, eleven more creatures, a workbench and machines"); g.toast("Your creatures now stay full much longer"); }
+    *this = g; for (int i = 0; i < PLOTS; i++) refreshGarden(i); for (auto& n_ : W.nodes) n_.hp = MAT[n_.mat].hits, n_.back = n_.shake = 0; for (auto& q : W.plants) if (q.plot >= 0) { q.growth = 1; for (float& r : q.ripe) r = .5f; } return true;
+}

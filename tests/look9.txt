@@ -1,0 +1,37 @@
+new
+coins 90000
+hour 10
+meet
+build 0 pen
+build 1 pen
+build 2 pen
+build 3 pen
+up 0 0
+up 1 1
+wipe
+spawn 7 3 0
+spawn 15 1 0
+spawn 9 1 0
+tp -38 -4 180 -4
+wait 2.3
+shot c1_jumpers
+wipe
+spawn 11 2 0
+spawn 10 1 0
+spawn 0 2 0
+wait 3
+shot c2_mixed
+wipe
+spawn 0 1 0
+spawn 1 1 0
+mix 0 0 1
+wait 1
+shot c3_making
+wait 1.2
+shot c4_made
+wipe
+hour 22.5
+spawn 14 3 0
+spawn 15 1 0
+wait 4
+shot c5_night

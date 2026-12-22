@@ -1,0 +1,30 @@
+# The same clicks a person makes: pen, Combine, two creatures, Combine, then train in the book
+new
+coins 2000
+build 0 pen
+wipe
+coins 2000
+spawn 0 2 0
+spawn 1 2 0
+plot 0
+click 555 904
+expect panel == 13
+click 438 357
+click 564 357
+click 1370 851
+expect panel == 0
+wait 5.4
+expect own7 == 1
+expect coins == 1850
+wait 2
+book 7
+click 1500 881
+expect lvl7 == 1
+click 1626 149
+expect panel == 0
+key B
+expect panel == 12
+key B
+expect panel == 0
+key M
+expect panel == 6

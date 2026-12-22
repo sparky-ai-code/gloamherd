@@ -1,0 +1,14 @@
+new
+hour 22
+tp 0 -760 180 -4
+wait 1
+shot 1_frost
+tp 600 350 40 -4
+wait 1
+shot 2_dunes
+tp -600 440 160 -4
+wait 1
+shot 3_blossom
+tp -780 -230 -120 -4
+wait 1
+shot 4_fen

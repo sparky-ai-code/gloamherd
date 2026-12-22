@@ -1,0 +1,9 @@
+new
+hour 10
+coins 9000
+build 0 pen
+build 1 pen
+tp -34 -4 180 -4
+wait 1
+perf
+perf

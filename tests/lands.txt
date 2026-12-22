@@ -1,0 +1,32 @@
+# Far lands, gathering, hand work, machines and the new save
+new
+nodes
+gather 0 1
+gather 2 1
+expect mats >= 6
+stock 40
+craft 0 1
+craft 1 1
+craft 2 1
+craft 3 1
+craft 6 1
+expect part0 == 2
+panel 0
+parts 60
+assemble 1
+expect mach1 == 1
+coins 9000
+build 0 pen
+spawn 19 2 0
+spawn 27 2 0
+hungry 0.7
+pantry 7 20
+pantry 11 5
+tp 0 10 0 0
+wait 24
+expect hungriest <= 0.5
+save
+load
+expect mach1 == 1
+expect own19 == 2
+print pantry quest coins shed0

@@ -1,0 +1,17 @@
+new
+hour 17.4
+tp -98 -86 268 6
+wait 1
+shot l1_rays
+hour 9.8
+tp -98 -82 185 -7
+wait 1
+shot l2_water
+hour 23.5
+tp -10 -30 180 24
+wait 1
+shot l3_aurora
+hour 13
+tp -72 -4 262 -5
+wait 1
+shot l4_day

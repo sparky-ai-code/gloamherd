@@ -1,0 +1,30 @@
+new
+hour 11
+looknode 0
+wait 0.1
+shot 1_wood
+e
+shot 2_swing
+looknode 2
+wait 0.1
+shot 3_fibre
+tp 0 420 0 0
+looknode 3
+shot 4_clay
+looknode 7
+shot 5_sand
+tp 460 -50 0 0
+looknode 4
+shot 6_ore
+tp -460 -30 0 0
+looknode 5
+shot 7_sap
+looknode 6
+shot 8_shard
+tp 0 60 0 -14
+wipe
+line 23 -1.5 2.6
+line 24 -0.5 2.6
+line 29 0.8 2.8
+wait 0.2
+shot 9_close

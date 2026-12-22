@@ -1,0 +1,9 @@
+new
+hour 22
+tp -170 -110
+wait 5
+print foes hp deaths x y z panel st
+wait 5
+print foes hp deaths x y z panel st
+wait 8
+print foes hp deaths x y z panel st

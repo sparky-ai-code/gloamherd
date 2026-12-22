@@ -1,0 +1,7 @@
+# A player with no spark upgrades against the first boss, then a mid-game one against the second
+new
+tp 46 -212
+boss 0
+wait 2
+fight 170
+print bosses hp deaths

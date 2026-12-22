@@ -1,0 +1,33 @@
+new
+hour 11
+machine 0 3
+machine 1 1
+machine 2 1
+machine 3 1
+machine 4 2
+machine 5 1
+pantry 0 20
+tp -30 18 0 -4
+wait 1
+shot 1_west
+tp 30 18 0 -4
+wait 1
+shot 2_east
+machine 0 0
+machine 1 0
+parts 20
+tp -37 21 0 -8
+wait 0.5
+shot 3_blueprint
+assemble 1 14
+tp -30 24 0 -8
+wait 0.5
+shot 4_half
+tp -11.5 -5 180 -10
+wait 0.5
+shot 5_bench
+gather 0 0
+shot 6_node
+hold -suck
+e
+shot 7_swing

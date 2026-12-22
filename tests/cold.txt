@@ -1,0 +1,15 @@
+# The cold creeps up in Frostmere, a coat stops it
+new
+shop 1
+tp 100 -780 0 0
+wait 12
+print cold hp x z
+expect cold > 0.25
+wait 36
+expect deaths >= 1
+new
+coins 9000
+shop 9
+tp 100 -780 0 0
+wait 10
+expect cold == 0

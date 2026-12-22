@@ -1,0 +1,36 @@
+new
+hour 10.5
+tp 0 26 180 -9
+wipe
+line 11 -3.6 6
+line 0 -2.4 6
+line 7 -1.2 6
+line 1 0 6
+line 10 1.4 6
+line 9 3.1 6
+line 6 5.0 6.6
+line 8 -2.6 9
+wait 0.3
+shot s1_kinds
+wipe
+line 0 -3.4 6 0.62
+line 0 -2.4 6 0.8
+line 0 -1.2 6 1
+line 0 0.2 6 1.35
+line 0 2.0 6 1.85
+line 8 -3.2 9.5 0.65
+line 8 0.4 10 1.85
+wait 0.3
+shot s2_individuals
+wipe
+tp -38 -4 180 -4
+coins 9000
+build 0 pen
+up 0 1
+spawn 0 3 0
+spawn 1 3 0
+spawn 9 1 0
+spawn 11 1 0
+spawn 8 2 0
+wait 3
+shot s3_pen

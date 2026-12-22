@@ -1,0 +1,14 @@
+build/
+run/
+shots/
+*.exe
+*.save
+*.cfg
+*.log
+__pycache__/
+# these two need somebody's own save file
+tests/oldsave.txt
+tests/usersave.txt
+# old helpers
+tools/view.sh
+tools/window_test.py

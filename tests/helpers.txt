@@ -1,0 +1,41 @@
+# Creatures that help you on trips
+new
+build_size 1
+tp -250 -30 270 0
+wait 1
+wipe
+hour 12
+# the zapper and the angry one kill a monster without you
+spawn 13 1 -1
+foe 2
+wait 12
+expect kills >= 1
+wipe
+spawn 10 1 -1
+foe 2
+wait 12
+expect kills >= 2
+wipe
+# the cuddler heals
+kill2 50
+spawn 0 3 -1
+wait 6
+expect hp > 58
+wipe
+# the balloon throws you up
+tp -250 -30 270 0
+spawn 16 1 -1
+wait 1
+onto 16 2.2
+wait 0.35
+track 16 1.4
+expect peak > 2.6
+wipe
+# the lantern keeps the gloom away
+tp -330 -300 180 0
+wait 6
+print gloom
+spawn 14 1 -1
+wait 7
+expect gloom < 0.2
+wipe

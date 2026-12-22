@@ -1,0 +1,39 @@
+# Creatures differ in size, and keep their size through the bag, combining and a save
+new
+coins 9000
+build 0 pen
+wipe
+spawn 0 40 0
+print small big
+expect small < 0.85
+expect big > 1.15
+wipe
+build_size 1.7
+spawn 0 1 -1
+wait 0.2
+looktame 0
+hold suck
+wait 2.5
+hold -suck
+expect own0 == 1
+expect tame == 0
+save
+load
+slot 1
+hold shoot
+wait 0.05
+hold -shoot
+wait 0.3
+expect tame == 1
+expect big > 1.69
+expect big < 1.71
+save
+load
+expect big > 1.69
+wipe
+spawn 0 1 0
+spawn 1 1 0
+mix 0 0 1
+wait 5.4
+expect own7 == 1
+expect big > 1.5

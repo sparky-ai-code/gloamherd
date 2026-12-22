@@ -1,0 +1,72 @@
+# Each creature behaves in its own way. All numbers come from watching them move.
+new
+build_size 1
+coins 90000
+tp -23 0 0 0
+build 0 pen
+build 1 pen
+build 2 pen
+wipe
+hour 10
+# the rock never moves and makes rubies unfed
+spawn 9 1 0
+track 9 30
+expect dist < 0.3
+wait 100
+expect drop9 >= 1
+wipe
+# the jumper goes far higher than a normal one
+spawn 7 1 0
+spawn 0 1 1
+track 7 12
+expect high > 4
+track 0 12
+expect high < 1.8
+wipe
+# the racer covers far more ground
+spawn 11 1 0
+spawn 0 1 1
+track 11 10
+expect dist > 55
+track 0 10
+expect dist < 25
+wipe
+# the big eater out-eats a normal one
+spawn 8 1 0
+up 0 2
+give food 0 12
+give food 1 12
+plot 0
+print bag
+panel 0
+wait 1
+wipe
+# the digger brings up coins
+spawn 18 1 0
+coins 0
+wait 55
+expect coins >= 5
+wipe
+coins 90000
+# the angry one knocks its neighbours about
+spawn 10 1 0
+spawn 9 1 0
+spawn 0 1 0
+wait 12
+expect lings >= 3
+wipe
+# the falling star flies high laps
+spawn 15 1 0
+track 15 12
+expect high > 2.4
+expect dist > 20
+# the owl sleeps by day
+wipe
+hour 12
+spawn 5 1 0
+wait 3
+track 5 10
+expect dist < 1.5
+hour 22
+track 5 10
+expect dist > 3
