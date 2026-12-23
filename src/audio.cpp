@@ -52,7 +52,7 @@ void loop() {
     WAVEFORMATEX f{WAVE_FORMAT_PCM, 2, SR, SR * 4, 4, 16, 0}; ev = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     if (waveOutOpen(&dev, WAVE_MAPPER, &f, DWORD_PTR(ev), 0, CALLBACK_EVENT) != MMSYSERR_NOERROR) return; // no sound card: play on in silence
     static int16_t pcm[BUFS][N * 2]; WAVEHDR h[BUFS]{}; for (int i = 0; i < BUFS; i++) { h[i].lpData = LPSTR(pcm[i]); h[i].dwBufferLength = sizeof pcm[i]; waveOutPrepareHeader(dev, &h[i], sizeof h[i]); h[i].dwFlags |= WHDR_DONE; }
-    std::vector<Voice> vs; Beds b{}; double T = 0; float w1 = 0, w2 = 0, s1 = 0, s2 = 0, r1 = 0, sea = 0, noteT = 1.5f, drum = 0, dph = 0; int beat = 0;
+    std::vector<Voice> vs; Beds b{}; double T = 0; float w1 = 0, w2 = 0, s1 = 0, s2 = 0, r1 = 0, j1 = 0, sea = 0, noteT = 1.5f, drum = 0, dph = 0; int beat = 0;
     static float dl[2][SR]; int dp = 0; const int taps[4] = {7001, 11003, 16007, 21001};
     static const float scaleA[7] = {261.6f, 293.7f, 329.6f, 392, 440, 523.3f, 587.3f}, scaleB[7] = {220, 261.6f, 293.7f, 311.1f, 392, 440, 466.2f};
     while (run) {
@@ -61,7 +61,7 @@ void loop() {
             any = true; Beds t; { std::lock_guard<std::mutex> g(mu); vs.insert(vs.end(), pending.begin(), pending.end()); pending.clear(); t = beds; }
             int16_t* o = reinterpret_cast<int16_t*>(q.lpData);
             for (int i = 0; i < N; i++) {
-                float k = .0002f; for (float Beds::*m : {&Beds::suck, &Beds::wind, &Beds::night, &Beds::sea, &Beds::rumble, &Beds::boss, &Beds::gloom, &Beds::master}) b.*m += (t.*m - b.*m) * k;
+                float k = .0002f; for (float Beds::*m : {&Beds::suck, &Beds::wind, &Beds::night, &Beds::sea, &Beds::rumble, &Beds::boss, &Beds::gloom, &Beds::jet, &Beds::master}) b.*m += (t.*m - b.*m) * k;
                 T += 1.0 / SR; float x = 0, wet = 0, n = rnd();
                 noteT -= 1.f / SR;
                 if (noteT <= 0 && b.boss < .3f) { const float* sc = t.scale ? scaleB : scaleA; float v = .055f * (1 - b.gloom * .4f); float fr = sc[(rs >> 9) % 7] * (((rs >> 17) & 3) == 0 ? 2.f : 1.f); vs.push_back({{0, fr, fr, 2.4f, v, 0, 3, 2.2f}, 0, 0, 0, 0}); if (((rs >> 21) & 3) == 0) vs.push_back({{.02f, fr * .5f, fr * .5f, 3.2f, v, 0, 1, 1.6f}, 0, 0, 0, 0}); static const float gaps[4] = {.45f, .9f, 1.8f, 3.2f}; noteT = gaps[(rs >> 13) & 3]; }
@@ -69,6 +69,7 @@ void loop() {
                 s1 += (n - s1) * (.10f + .05f * b.suck); s2 += (s1 - s2) * .22f; x += (s1 - s2) * .42f * b.suck + sinf(float(T) * TAU * 92) * .05f * b.suck;
                 sea += (n - sea) * .05f; x += sea * .40f * b.sea * powf(.5f + .5f * sinf(float(T) * .75f), 2.f);
                 r1 += (n - r1) * .006f; x += r1 * 2.6f * b.rumble;
+                if (b.jet > .01f) { j1 += (n - j1) * .055f; x += (j1 * 1.5f + sinf(float(T) * TAU * 71 + j1 * 5) * .10f) * b.jet * .55f; } // the jetpack: a warm roar with a hum below
                 if (b.night > .01f) { float c = fmodf(float(T), 1.3f); float e = c < .42f ? powf(fabsf(sinf(c * 52)), 3.f) : 0; x += sinf(float(T) * TAU * 4150) * .014f * e * b.night; float c2 = fmodf(float(T) + .7f, 2.9f); if (c2 < .5f) x += sinf(float(T) * TAU * 3480) * .009f * powf(fabsf(sinf(c2 * 40)), 3.f) * b.night; }
                 if (b.gloom > .01f) x += (sinf(float(T) * TAU * 55) + .6f * sinf(float(T) * TAU * 58.3f) + .3f * sinf(float(T) * TAU * 82.6f)) * .045f * b.gloom;
                 if (b.boss > .02f) { drum -= 1.f / SR; if (drum <= 0) { drum = .24f; beat = (beat + 1) & 15; dph = 0; if (beat % 4 == 0) { static const float bs[4] = {55, 55, 65.4f, 49}; float fr = bs[(beat / 4) & 3]; vs.push_back({{0, fr * 2, fr * 2, .9f, .16f * b.boss, 0, 2, 1.2f}, 0, 0, 0, 0}); } }

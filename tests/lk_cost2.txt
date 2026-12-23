@@ -1,0 +1,10 @@
+new
+hour 11
+tp 0 60 0 -12
+wait 1
+cost
+cost
+tp -330 40 215 3
+wait 1
+cost
+cost

@@ -19,7 +19,7 @@ breed 0 0
 expect pen0 == 3
 coins 1740
 plot 0
-click 834 952
+click 744 952
 expect panel == 18
 click 832 306
 expect panel == 0

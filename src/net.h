@@ -3,7 +3,7 @@
 #include <memory>
 // Playing one world together. The computer that opened the world runs it; the others send where they walk and what they do, and get back what they see.
 enum Role { ALONE, HOST, GUEST };
-enum Command : uint8_t { C_NODE, C_PAD, C_LOOT, C_BOSS, C_BUILD, C_CLEAR, C_PLOTUP, C_PLANT, C_SHOP, C_SELL, C_RUBIES, C_TAKE, C_SELLCHEST, C_FEEDER, C_PANTRY, C_TRAIN, C_COMBINE, C_BREED, C_FIELD, C_CRAFT, C_CRAFTOVER, C_NAIL, C_SLEEP, C_DIED };
+enum Command : uint8_t { C_NODE, C_PAD, C_LOOT, C_BOSS, C_BUILD, C_CLEAR, C_PLOTUP, C_PLANT, C_SHOP, C_SELL, C_RUBIES, C_TAKE, C_SELLCHEST, C_FEEDER, C_PANTRY, C_TRAIN, C_COMBINE, C_BREED, C_FIELD, C_CRAFT, C_CRAFTOVER, C_NAIL, C_SLEEP, C_DIED, C_WAKE, C_STOREIN, C_STOREOUT, C_HOUSE, C_GEM };
 struct FoundWorld { std::string world, host, ip; int port = 0, players = 1; float age = 0; };
 constexpr int MOST_PLAYERS = 8;
 struct Net {

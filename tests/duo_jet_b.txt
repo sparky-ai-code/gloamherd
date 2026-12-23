@@ -1,0 +1,16 @@
+me Bo 3
+rest 3
+joinfirst
+until role = 2 30
+until jetpack = 1 30
+stand 7
+rest .5
+jump
+hold rise
+rest .4
+until flying = 1 5
+rest 2.5
+print y fuel
+hold -rise
+rest 2
+leave

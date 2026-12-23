@@ -1,0 +1,40 @@
+# Keepers of the locked lands, treasure groves, and what the bosses drop
+new
+keepers
+expect shut == 18
+# the last keeper sleeps until all others are beaten
+keeper 23 9
+boss 41
+expect bossup == 0
+# beating a keeper opens its land; its drop waits on the ground until somebody comes near
+god 5
+keeper 4 5
+use
+wait 3
+expect bossup == 1
+win
+wait 2
+expect bossup == 0
+expect shut == 17
+expect relics == 0
+keeper 4 10
+wait .5
+expect relics == 0
+save
+load
+expect shut == 17
+expect relics == 0
+keeper 4 1
+wait .5
+expect relics == 1
+save
+load
+expect relics == 1
+# the grove opens with the boss of the land and its tree gives gems once a day
+grove 0 10
+gems 0
+royal 0
+save
+load
+expect relics == 1
+expect shut == 17

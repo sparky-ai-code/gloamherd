@@ -1,0 +1,10 @@
+new
+hour 11
+tp -330 40 215 3
+wait 1
+profile
+profile
+tp 0 60 0 -12
+wait 1
+profile
+profile

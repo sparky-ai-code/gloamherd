@@ -1,0 +1,87 @@
+# The outer ring: a shut road, the gifts for the bell, its boss and the road beyond it
+new
+god 3
+boss 10
+wait .3
+expect bossup == 0
+tp 10 700 0 0
+hold fwd
+hold sprint
+wait 1
+beat 1
+down 28 1
+arena 10
+boss 10
+wait .3
+expect bossup == 0
+expect land == 10
+give ruby 30 40
+give ruby 31 60
+boss 10
+wait .3
+expect bossup == 0
+expect bell0 == 40
+expect bell1 == 60
+save
+load
+expect bell0 == 40
+arena 10
+give ruby 30 20
+boss 10
+wait .5
+expect bossup == 1
+expect outer == 0
+win
+wait 3
+expect bossup == 0
+expect outer == 1
+# the last road waits for everybody
+boss 23
+wait .3
+expect bossup == 0
+beat 0
+beat 2
+beat 3
+beat 4
+beat 5
+beat 6
+beat 7
+beat 8
+beat 9
+beat 11
+beat 12
+beat 13
+beat 14
+beat 15
+beat 16
+beat 17
+beat 18
+beat 19
+beat 20
+beat 21
+beat 22
+boss 23
+wait .3
+expect bossup == 0
+meet
+expect kinds >= 60
+god 3
+arena 23
+give ruby 56 100
+give ruby 57 100
+boss 23
+give ruby 56 100
+give ruby 57 100
+boss 23
+give ruby 56 100
+give ruby 57 100
+boss 23
+give ruby 56 100
+give ruby 57 100
+boss 23
+give ruby 56 100
+give ruby 57 100
+boss 23
+wait .5
+expect bossup == 1
+print bossup kinds

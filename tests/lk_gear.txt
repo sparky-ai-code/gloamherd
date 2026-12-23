@@ -1,0 +1,36 @@
+new
+hour 11
+coins 99999999
+shop 5
+shop 5
+shop 5
+shop 9
+shop 7
+shop 6
+shop 8
+shop 12
+tp -8.5 8.5 0 4
+wait .5
+shot 1market
+tp 0 10 0 -80
+wait .5
+shot 2boots
+house 1
+house 0
+tp 18 2 215 12
+wait .5
+shot 3house
+house 1
+house 0
+house 0
+wait .5
+shot 4house
+machine 0 1
+machine 1 2
+machine 2 3
+tp -30 18 0 -4
+wait 1
+shot 5mach
+tp 0 -20.5 180 0
+wait .6
+shot 6hall

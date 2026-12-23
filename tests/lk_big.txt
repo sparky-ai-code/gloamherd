@@ -1,0 +1,37 @@
+new
+hour 10
+coins 900000
+reveal
+panel 6
+shot 1_map
+click 370 965
+rest .2
+shot 2_zoom
+panel 5
+shot 3_shop
+panel 4
+shot 4_market
+book 35
+shot 5_book
+book 70
+shot 6_book
+field 0
+field 1
+field 2
+field 3
+field 4
+field 5
+build 21 pen
+build 24 garden
+panel 17
+shot 7_land
+panel 11
+shot 8_help
+panel 9
+shot 9_win
+panel 0
+god 3
+shop 12
+tp 0 0 180 -20
+wait .3
+shot a_gauge

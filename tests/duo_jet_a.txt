@@ -1,0 +1,14 @@
+# One player pays, both can fly, and each sees the other in the air
+me Ann 1
+hostworld new
+until players >= 2 40
+coins 100000
+shop 12
+expect jetpack == 1
+expect coins == 0
+until otherflying = 1 20
+rest 1
+facefriend
+rest .2
+shot friend
+until players <= 1 30

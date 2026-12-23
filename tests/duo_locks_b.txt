@@ -1,0 +1,25 @@
+me Bob 2
+joinfirst
+until players >= 2 20
+expect shut == 18
+rest 2
+keeper 4 5
+rest 1
+use
+until bossup == 1 10
+until shut == 17 20
+expect relics == 0
+rest 2
+keeper 4 1
+until relics == 1 10
+rest 3
+expect relics == 2
+grove 0 8
+rest 1
+gems 0
+rest 1
+print items rubies bag
+keeper 5 0
+rest .5
+leave
+trouble

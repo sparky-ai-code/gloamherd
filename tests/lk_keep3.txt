@@ -1,0 +1,19 @@
+new
+coins 500000
+beat 0
+relic 24 1
+down 24 1
+relic 25 1
+down 25 1
+relic 1 1
+down 1 1
+down 26 1
+panel 23
+shot relics
+panel 6
+shot map
+reveal
+panel 6
+shot map_all
+hour 12
+atlas atlas

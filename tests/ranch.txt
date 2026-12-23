@@ -71,5 +71,6 @@ expect crop1 == 2
 tp 0 -17 180 0
 lookat 0 5.7 -20
 e
+wait 3
 expect hour < 7
 expect day == 2

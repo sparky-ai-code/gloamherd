@@ -1,0 +1,107 @@
+new
+hour 11
+meet
+god 8
+shop 6
+shop 6
+shop 7
+shop 9
+shop 9
+arena 17
+force 17
+wait 3
+lookboss
+wait .05
+shot b17
+win
+wait .4
+panel 0
+foe 17
+wait .6
+lookfoe
+wait .02
+shot f17
+arena 18
+force 18
+wait 3
+lookboss
+wait .05
+shot b18
+win
+wait .4
+panel 0
+foe 18
+wait .6
+lookfoe
+wait .02
+shot f18
+arena 19
+force 19
+wait 3
+lookboss
+wait .05
+shot b19
+win
+wait .4
+panel 0
+foe 19
+wait .6
+lookfoe
+wait .02
+shot f19
+arena 20
+force 20
+wait 3
+lookboss
+wait .05
+shot b20
+win
+wait .4
+panel 0
+foe 20
+wait .6
+lookfoe
+wait .02
+shot f20
+arena 21
+force 21
+wait 3
+lookboss
+wait .05
+shot b21
+win
+wait .4
+panel 0
+foe 21
+wait .6
+lookfoe
+wait .02
+shot f21
+arena 22
+force 22
+wait 3
+lookboss
+wait .05
+shot b22
+win
+wait .4
+panel 0
+foe 22
+wait .6
+lookfoe
+wait .02
+shot f22
+arena 23
+force 23
+wait 3
+lookboss
+wait .05
+shot b23
+win
+wait .4
+panel 0
+foe 23
+wait .6
+lookfoe
+wait .02
+shot f23

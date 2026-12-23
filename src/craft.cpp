@@ -10,7 +10,7 @@ void Game::hitNode(int i) {
     if (swingT > 0) return; auto& n = W.nodes[size_t(i)]; const MaterialDef& M = MAT[n.mat]; const int room = SATCHEL - satchelCount();
     if (room <= 0) { sfx(S_ERROR); say("Your satchel is full. Walk home to empty it"); return; }
     if (guest()) { swingT = .34f; g_net.ask(C_NODE, i, 0, 0, spot); spotNode = -1; return; }
-    swingT = .34f; const bool sharp = dot(norm(spot - eye()), aim()) > .988f; int got = std::min(room, (1 + shop[SU_GLOVES]) * (sharp ? 2 : 1) * (bossDown[FEN] ? 2 : 1)); n.hp -= 1; n.shake = 1; const bool last = n.hp <= .01f; if (last) got = std::min(room, got + 1);
+    swingT = .34f; const bool sharp = dot(norm(spot - eye()), aim()) > .988f; int got = std::min(room, (1 + shop[SU_GLOVES] + relic[wardenOf(FEN)]) * (sharp ? 2 : 1) * (relic[FEN] ? 2 : 1)); n.hp -= 1; n.shake = 1; const bool last = n.hp <= .01f; if (last) got = std::min(room, got + 1);
     satchel[n.mat] += got; tot.mats += got; quake(.10f);
     const bool metal = n.mat == MT_ORE || n.mat == MT_SHARD, soft = n.mat == MT_FIBRE || n.mat == MT_SAND || n.mat == MT_CLAY; sfx(metal ? S_CLANG : S_CHOP, .8f, (soft ? 1.5f : n.mat == MT_STONE ? .75f : 1.f) * R.f(.93f, 1.07f)); if (sharp) sfx(S_RUBY, .6f, 1.3f);
     const vec3 at = spot; popup(at + vec3{0, .5f, 0}, "+" + std::to_string(got) + " " + M.name, sharp ? c4(GOLD) : vec4{1, 1, 1, 1}); burst(at, PT_PETAL, sharp ? 16 : 9, c4(M.col * 1.2f), 3.4f, .10f, .8f, 9, false); if (sharp || metal) burst(at, PT_SPARK, 9, c4(sharp ? GOLD : bright(M.col)), 3, .16f, .5f, 4);
@@ -103,8 +103,8 @@ void Game::updateMachines(float dt) {
             for (int i = 0; i < PLOTS && sp < 0; i++) for (int s = 0; s < SPECIES && sp < 0; s++) if (plot[i].chest[s] > 0) plot[i].chest[s]--, sp = s;
             if (sp < 0) { q.t = .5f; continue; } const int g = price({K_RUBY, int8_t(sp)}); earn(g, true); tot.sold++; q.kick = 1; if (near_) popup(at + vec3{0, 3.2f, 0}, "+" + std::to_string(g), c4(GOLD)); sfx(S_COIN, ear * .6f);
         } else if (m == MA_KETTLE) {
-            int raw = 0; for (int k = 0; k < STEW; k++) raw += pantry[k]; if (raw < STEW_FOODS) { q.t = 1; continue; }
-            for (int n = 0; n < STEW_FOODS; n++) { int k = 0; for (int j = 1; j < STEW; j++) if (pantry[j] > pantry[k]) k = j; pantry[k]--; } pantry[STEW]++; q.kick = 1; sfx(S_SPLASH, ear * .5f, 1.4f); if (near_) popup(at + vec3{0, 3.2f, 0}, "+1 Hearty Stew", {1, .85f, .6f, 1});
+            int raw = 0; for (int k = 0; k < FOODS; k++) raw += k == STEW ? 0 : pantry[k]; if (raw < STEW_FOODS) { q.t = 1; continue; }
+            for (int n = 0; n < STEW_FOODS; n++) { int k = 0; for (int j = 1; j < FOODS; j++) if (j != STEW && pantry[j] > pantry[k]) k = j; pantry[k]--; } pantry[STEW]++; q.kick = 1; sfx(S_SPLASH, ear * .5f, 1.4f); if (near_) popup(at + vec3{0, 3.2f, 0}, "+1 Hearty Stew", {1, .85f, .6f, 1});
         } else if (m == MA_DRILL) { const int k = R.i(MATERIALS); if (shed[k] < 999) shed[k]++; q.kick = 1; sfx(S_CHOP, ear * .7f, .7f); if (near_) popup(at + vec3{0, 3.8f, 0}, std::string("+1 ") + MAT[k].name, c4(bright(MAT[k].col))); }
     }
 }
@@ -115,8 +115,8 @@ void Game::drawMachines(Scene& s) {
         if (dist2d(n.p, p) < 14) { const vec3 o = int(i) == spotNode ? spot : n.p + vec3{0, .9f * n.size, 0}; const float b = .75f + .25f * sinf(time * 7 + n.yaw); s.glow.push_back({o, int(i) == spotNode ? .34f * b : .16f * b, {1.f, .86f, .50f, int(i) == spotNode ? 1.f : .6f}, PT_SPARK, time * 1.5f}); } }
     for (int m = 0; m < MACHINES; m++) {
         const auto& q = mach[m]; const vec3 at = W.pad[m]; if (!near_(at, 230)) continue; const int lv = q.level, total = lv < 3 ? partsTotal(m, lv) : 1, stage = lv ? 3 : std::min(2, q.nailed * 3 / total); const float z = 1 + .07f * std::max(0, lv - 1), j = 1 + .05f * q.kick * sinf(time * 45);
-        if (!lv) s.add(ME_PAD, at, 0, {1, 1, 1}); if (lv || q.nailed || q.nails) s.add(ME_MACH0 + m * 4 + stage, at, 0, {z, z * j, z});
-        if (lv) { vec3 o = at; float yaw_ = q.yaw; if (m == MA_CART) o += vec3{sinf(q.yaw), 0, cosf(q.yaw)} * (1.75f * z), yaw_ = q.yaw + PI / 2; if (m == MA_FEED) o = o - vec3{sinf(q.yaw), 0, cosf(q.yaw)} * (.25f * q.kick); if (m == MA_DRILL) o.y += .25f * sinf(time * 1.3f) - .1f; s.add(ME_MTOP0 + m, o, yaw_, {z, z, z}); }
+        if (!lv) s.add(ME_PAD, at, 0, {1, 1, 1}); if (lv || q.nailed || q.nails) s.add(ME_MACH0 + m * 4 + stage, at, 0, {z, z * j, z}, {1, 1, 1}, float(finishOf(lv, 3)));
+        if (lv) { vec3 o = at; float yaw_ = q.yaw; if (m == MA_CART) o += vec3{sinf(q.yaw), 0, cosf(q.yaw)} * (1.75f * z), yaw_ = q.yaw + PI / 2; if (m == MA_FEED) o = o - vec3{sinf(q.yaw), 0, cosf(q.yaw)} * (.25f * q.kick); if (m == MA_DRILL) o.y += .25f * sinf(time * 1.3f) - .1f; s.add(ME_MTOP0 + m, o, yaw_, {z, z, z}, {1, 1, 1}, float(finishOf(lv, 3))); }
         for (int k = 1; k < lv; k++) s.add(ME_PART0 + PA_CORE, at + vec3{k == 1 ? -1.7f : 1.7f, .55f, -1.7f}, time, {1.7f, 1.7f, 1.7f}); // one glowing core on the ground for every level gained
         if (lv && near_(at, 60)) s.lights.push_back({at + vec3{0, 2, -1.5f}, 7, (m == MA_KETTLE ? vec3{1.2f, .55f, .15f} : vec3{.35f, .55f, .75f}) * (hour > 19 || hour < 6 ? 1.f : .25f)});
         if (lv < 3 && near_(at, 25) && (q.nails > 0 || !lv || working == m)) { const int k = partAt(m, lv, q.nailed); vec3 d = p - at; d.y = 0; d = norm(d); if (q.nails > 0) s.add(ME_PART0 + k, at + d * 1.35f + vec3{0, 1.05f, 0}, atan2f(d.x, d.z), vec3{1, 1, 1} * (1.6f - .15f * q.kick)); else if (parts_[k] > 0) { const float b = 1.5f + .08f * sinf(time * 4); s.add(ME_PART0 + k, at + vec3{0, (stage && !lv ? 3.4f : lv ? 4.8f : 1.9f) + .12f * sinf(time * 2.2f), 0}, time * 1.2f, {b, b, b}); } }

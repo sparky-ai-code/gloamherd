@@ -38,7 +38,7 @@ void Program::build(const char* name, const std::string& vs, const std::string& 
     if (bi != GL_INVALID_INDEX) glUniformBlockBinding(id, bi, 0);
     use();
     // Fixed sampler units shared by every program.
-    const char* units[] = {"tHeight", "tBiomeA", "tBiomeB", "tNoise", "tGround", "tLeaf", "tShadow", "tScene", "tBloom", "tFont", "tIcons", "tMap"}; { GLint l = loc("tBiomeC"); if (l >= 0) glUniform1i(l, 16); }
+    const char* units[] = {"tHeight", "tLandI", "tWay", "tNoise", "tGround", "tLeaf", "tShadow", "tScene", "tBloom", "tFont", "tIcons", "tMap"}; { GLint l = loc("tLandW"); if (l >= 0) glUniform1i(l, 16); }
     for (int i = 0; i < 12; i++) { GLint l = loc(units[i]); if (l >= 0) glUniform1i(l, i); }
 }
 GLuint makeTex(int w, int h, GLint internal, GLenum fmt, GLenum type, const void* data, GLint filter, GLint wrap, bool mips) {

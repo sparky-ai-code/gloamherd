@@ -1,0 +1,27 @@
+new
+hour 11
+god 3
+tp 1290 -462 -146 2
+wait 0.6
+shot 14_0
+tp 1307 -614 -31 2
+wait 0.6
+shot 14_1
+tp 855 -867 -146 2
+wait 0.6
+shot 15_0
+tp 872 -1019 -31 2
+wait 0.6
+shot 15_1
+tp 490 -1342 -146 2
+wait 0.6
+shot 16_0
+tp 507 -1494 -31 2
+wait 0.6
+shot 16_1
+tp -400 -1342 -146 2
+wait 0.6
+shot 17_0
+tp -383 -1494 -31 2
+wait 0.6
+shot 17_1

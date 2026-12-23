@@ -1,35 +1,34 @@
-shot 1_title
-click 300 464
-shot 2_empty
-click 600 830
-click 800 305
-type Moonlit Farm
-click 1100 500
-shot 3_create
-click 700 860
-rest 1
-expect role = 1
-expect worlds = 1
-panel 4
-shot 4_open_menu
-leave
-click 300 548
-click 600 830
-click 700 860
-expect role = 0
-expect worlds = 2
-coins 1234
-leave
-rest .1
-shot 5_title
-click 300 548
-shot 6_list
-click 1265 374
-shot 7_change
-click 870 860
-shot 8_delete
-click 720 836
-expect worlds = 1
-panel 21
-rest .5
-shot 9_join
+new
+hour 10
+coins 99999999
+atlas atlas
+build 0 pen
+up 0 0
+up 0 1
+build 1 garden
+up 1 0
+panel 5
+shot 1shop
+shop 0
+shop 0
+shop 0
+shop 4
+shop 1
+shop 3
+shop 3
+shop 11
+shop 7
+shop 12
+panel 5
+shot 2shop
+plot 0
+shot 3pen
+plot 1
+shot 4garden
+panel 7
+shot 5house
+bench 1
+shot 6bench
+machine 0 1
+blueprint 0
+shot 7machine

@@ -1,0 +1,31 @@
+new
+coins 9000000
+god 3
+hour 10
+house 0
+house 0
+house 1
+house 1
+friends 2
+reveal
+meet
+beat 0
+beat 1
+beat 2
+beat 5
+beat 9
+beat 13
+beat 17
+tp 0 -21 180 0
+wait 6
+shot a_hall
+climb 1
+shot b_bed1
+climb 1
+shot c_bed2
+climb 1
+shot d_trophy
+climb 1
+shot e_gallery
+climb 1
+shot f_attic

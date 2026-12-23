@@ -14,3 +14,6 @@ tools/view.sh
 tools/window_test.py
 tests/adopt.txt
 worlds/
+/tests/old1.txt
+/tests/old2.txt
+tests/usercopy.txt

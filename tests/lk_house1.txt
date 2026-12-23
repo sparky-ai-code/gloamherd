@@ -1,0 +1,22 @@
+new
+hour 10
+tp 9 -8 215 8
+wait .5
+shot out
+tp 0 -14 180 6
+wait 1
+shot door
+tp 0 -20.5 180 0
+wait .6
+shot hall1
+tp -1 -25 330 -4
+shot hall2
+tp 1.5 -22 250 -4
+shot hall3
+bed
+wait .8
+shot bed
+friends 2
+tp 14 -4 220 12
+shot out2
+friends 1

@@ -1,6 +1,6 @@
 # Gloamherd
 
-A first-person creature ranch for Windows. Tame sweet round creatures, build them pens, sell their rubies, explore ten lands, and be home before the gloom.
+A first-person creature ranch for Windows. Tame sweet round creatures, build them pens, sell their rubies, explore twenty-four lands, and be home before the gloom.
 
 ![Four of the ten lands](pictures/new_lands.jpg)
 
@@ -30,10 +30,19 @@ While you play a world that friends can join, it shows up by itself under **Join
 
 ## What is in it
 
-- 30 creatures with their own food, behaviour and gift. Twelve of them only exist by combining two others.
-- Ten lands with their own weather, dangers and boss: meadow, shore, crystal, lava, darkness, highland, snow, desert, blossom and swamp.
-- Pens, gardens, breeding, upgrades, fields to buy and a day and night cycle. If you die, you lose what you carried.
+- 72 creatures with their own food, behaviour and gift. 26 of them only exist by combining two others.
+- 24 lands with their own weather, dangers and boss. Ten make up the first island, and thirteen more lie in a ring around it, across the sea: coral, candy, savanna, jungle, bones, dragon fire, fallen stars, northern lights, pumpkins, clockwork, autumn, bamboo and salt mirrors. The last one opens when every other boss is beaten.
+- 18 of the lands are locked. A keeper stands on the road into each, and mist lies along the border until you beat it. Every land also has a treasure grove that only opens for whoever beats the boss of that land.
+- 42 bosses, and each drops one thing nobody else drops, with a power of its own.
+- Upgrades change how things look: horn, gloves, boots, pens, machines and houses go from copper to opal, and every shop shows a picture of the next step.
+- A jetpack. It costs 100,000 coins, and everybody in the world gets one.
+- A house you can walk around in, with storage, a bedroom for every player and room to grow wider and taller. Every two players share a house.
+- Pens, gardens, breeding, upgrades, sixteen fields to buy and a day and night cycle. If you die, you lose what you carried.
 - Machines you build with your own hands: gather raw materials, saw, twist, stir, melt and hammer them into parts, then nail the parts together.
+
+![The keeper of a locked land](pictures/keeper.jpg)
+
+![What the bosses drop](pictures/boss_drops.jpg)
 
 ![New creatures](pictures/new_creatures.jpg)
 ![Workbench and machines](pictures/workbench_and_machines.jpg)
@@ -53,6 +62,9 @@ mingw32-make -j
 | `src/data.h` | Every tunable: creatures, recipes, foods, lands, bosses, prices, parts, machines |
 | `src/game.cpp`, `src/lings.cpp` | The rules, and one behaviour per creature |
 | `src/craft.cpp`, `src/workshop.cpp` | Gathering, hand games, machines, and their screens |
+| `src/house.cpp`, `src/home.cpp` | The houses, their furniture, beds and storage |
+| `src/locks.cpp`, `src/relics.cpp` | Locked lands, keepers, treasure groves and what the bosses drop |
+| `src/gear.cpp` | The horn, clothes and the pictures of upgrades |
 | `src/world.cpp` | Terrain, lands, roads and where things stand |
 | `src/mesh.cpp`, `src/models2.cpp`, `src/textures.cpp` | Generated models and ground textures |
 | `src/shaders.h`, `src/render.cpp` | Shaders and renderer |

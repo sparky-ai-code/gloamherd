@@ -1,0 +1,15 @@
+me Ann 0
+hostworld new
+god 5
+until players >= 2 25
+keeper 4 16
+until bossup == 1 25
+rest 1
+win
+until relics == 1 25
+expect shut == 17
+rest 2
+beat 0
+until players <= 1 40
+expect shut == 17
+trouble

@@ -1,0 +1,21 @@
+new
+hour 11
+tp -104 -270 160 -5
+wait 1
+cost
+down 24 1
+down 25 1
+wait 1
+cost
+tp -60 -470 180 0
+wait 1
+cost
+down 26 1
+wait 1
+cost
+grove 0 40
+wait 1
+cost
+beat 0
+wait 1
+cost

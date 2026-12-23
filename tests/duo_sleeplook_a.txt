@@ -1,0 +1,6 @@
+me Ann 0
+hostworld new
+hour 14
+until players >= 2 25
+bed
+rest 14

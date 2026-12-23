@@ -1,0 +1,12 @@
+me Bob 1
+joinfirst
+wait 5
+tp 0 -15 180 0
+hold fwd
+rest 1.2
+hold -fwd
+climb 1
+print x y z floor
+lookat -1.39 8.3 -27.2
+shot see
+leave

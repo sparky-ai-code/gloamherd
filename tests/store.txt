@@ -1,0 +1,52 @@
+# Storage, upgrades and that nothing gets lost; then saving it all
+new
+expect stacks == 12
+give food 0 8
+hand 0 5
+print bag
+storein 0 1
+expect stored == 1
+storein 0 999
+storein 1 999
+storein 2 999
+print bag stored
+expect bag == 0
+storeout 0 3
+expect bag == 3
+storeout 1 999
+print bag stored
+house 0
+expect stacks == 12
+coins 100000
+house 0
+expect coins == 88000
+expect stacks == 18
+house 1
+expect floors == 4
+expect stacks == 24
+hold fwd
+tp 0 -15 180 0
+wait 1.4
+hold -fwd
+expect in == 0
+climb 1
+climb 1
+climb 1
+expect floor == 3
+save
+new
+expect stored == 0
+expect floors == 3
+load
+expect floors == 4
+expect stacks == 24
+expect in == 0
+expect floor == 3
+print bag stored coins
+# a thing dropped or thrown indoors stays in the bag
+give ling 0 2
+print bag
+hold shoot
+wait 1
+hold -shoot
+print bag

@@ -1,0 +1,22 @@
+new
+hour 10
+gate 0 38
+wait .4
+shot g0
+gate 4 38
+wait .4
+shot g1
+gate 8 38
+wait .4
+shot g2
+gate 12 38
+wait .4
+shot g3
+gate 0 6
+hold fwd
+hold sprint
+wait 3
+shot h_stopped
+beat 1
+wait 1
+shot i_open

@@ -137,7 +137,7 @@ inline std::vector<vec3> bend(vec3 a, vec3 b, vec3 c, int n) {
     for (int i = 0; i <= n; i++) { float t = float(i) / n; p.push_back(a * ((1 - t) * (1 - t)) + b * (2 * t * (1 - t)) + c * (t * t)); }
     return p;
 }
-inline const vec3 BARK{.17f, .115f, .085f}, WOOD{.27f, .175f, .10f}, BRASS{.52f, .36f, .13f}, CREAM{.62f, .54f, .42f}, CORAL{.52f, .17f, .13f};
+inline const vec3 BARK{.17f, .115f, .085f}, WOOD{.27f, .175f, .10f}, BRASS{.52f, .36f, .13f}, CREAM{.62f, .54f, .42f}, REDCORAL{.52f, .17f, .13f};
 
 inline std::vector<vec2> profile(const std::vector<vec2>& k, int n) { // Catmull-Rom through (radius, y)
     std::vector<vec2> o; int m = int(k.size()) - 1;
@@ -149,4 +149,12 @@ inline std::vector<vec2> profile(const std::vector<vec2>& k, int n) { // Catmull
     }
     return o;
 }
-void farLing(int s); void farProps(); void farFoods(); void machineModels(); void rancher(); // models2.cpp
+inline vec3 around(float a, float r, float y = 0) { return {sinf(a) * r, y, cosf(a) * r}; }
+inline auto even(float r) { return [r](float) { return r; }; }
+inline void gear(Builder& b, vec3 o, vec3 axis, float R, float w, int teeth) {
+    vec3 u = norm(cross(axis, fabsf(axis.y) > .9f ? vec3{1, 0, 0} : vec3{0, 1, 0})), v = cross(axis, u);
+    b.rod(o - axis * w, o + axis * w, R, R, 22); for (float e : {-1.f, 1.f}) { uint32_t c = b.vert(o + axis * (w * e), axis * e); uint32_t p0 = 0; for (int k = 0; k <= 22; k++) { float a = k * TAU / 22; uint32_t p = b.vert(o + axis * (w * e) + (u * cosf(a) + v * sinf(a)) * R, axis * e); if (k) b.tri(c, p0, p); p0 = p; } }
+    for (int k = 0; k < teeth; k++) { float a = k * TAU / teeth; vec3 d = u * cosf(a) + v * sinf(a); b.tube({o + d * (R * .85f), o + d * (R * 1.12f), o + d * (R * 1.30f)}, [&](float t) { return w * (1.25f - .35f * t); }, 4); }
+    b.torus(o, axis, R * .52f, w * .9f, 18, 5);
+}
+void shingles(Builder& b, float R, float y0, float y1, int rows, vec3 col, bool curl); void houseModels(); /* house.cpp */ void farLing(int s); void ringLing(int s); void ringProps(); void ringFoods(); /* models3.cpp */ void hornModels(); void trimEverything(); void relicModels(); /* relics.cpp */ /* gear.cpp */ void farProps(); void farFoods(); void machineModels(); void rancher(); // models2.cpp

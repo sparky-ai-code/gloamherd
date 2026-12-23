@@ -1,0 +1,43 @@
+new
+hour 10
+field 0
+field 1
+field 2
+field 3
+field 4
+field 5
+field 6
+field 7
+coins 5000000
+field 0
+field 1
+field 2
+field 3
+field 4
+field 5
+field 6
+field 7
+tp 0 0 0 -5
+wait .2
+shot f0
+tp 0 0 45 -5
+wait .2
+shot f1
+tp 0 0 90 -5
+wait .2
+shot f2
+tp 0 0 135 -5
+wait .2
+shot f3
+tp 0 0 180 -5
+wait .2
+shot f4
+tp 0 0 225 -5
+wait .2
+shot f5
+tp 0 0 270 -5
+wait .2
+shot f6
+tp 0 0 315 -5
+wait .2
+shot f7

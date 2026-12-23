@@ -5,7 +5,7 @@ looksign 1
 expect prompt == 2
 e
 expect panel == 17
-click 1190 442
+click 1468 482
 expect fields == 0
 panel 0
 # plots on land you do not own cannot be built on
@@ -17,7 +17,7 @@ expect prompt == 2
 # the northeast field, bought with a click on its card
 looksign 1
 e
-click 1190 442
+click 1468 482
 expect fields == 1
 expect panel == 17
 panel 0
@@ -28,11 +28,11 @@ expect gardens == 1
 plant 12 0
 # the workshop button leads to the same place
 panel 5
-click 1095 115
+click 960 115
 expect panel == 17
-click 680 442
-click 680 816
-click 1190 816
+click 1244 482
+click 1244 742
+click 1468 742
 expect fields == 4
 panel 0
 build 23 pen

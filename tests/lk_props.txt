@@ -1,0 +1,63 @@
+new
+hour 10
+god 3
+prop 0 4
+wait .15
+shot p00_LOLLIPOP
+prop 1 4
+wait .15
+shot p01_CANE
+prop 2 4
+wait .15
+shot p02_GUMDROP
+prop 3 4
+wait .15
+shot p03_ACACIA
+prop 4 4
+wait .15
+shot p04_JUNGLE
+prop 5 4
+wait .15
+shot p05_BAMBOO
+prop 6 4
+wait .15
+shot p06_SKULL
+prop 7 4
+wait .15
+shot p07_TOMB
+prop 8 4
+wait .15
+shot p08_PUMPKIN
+prop 9 4
+wait .15
+shot p09_PIPES
+prop 10 4
+wait .15
+shot p10_COGSTONE
+prop 11 4
+wait .15
+shot p11_METEOR
+prop 12 4
+wait .15
+shot p12_TORO
+prop 13 4
+wait .15
+shot p13_FANCORAL
+prop 14 4
+wait .15
+shot p14_SHELL
+prop 15 4
+wait .15
+shot p15_DRAGONEGG
+prop 16 4
+wait .15
+shot p16_OBELISK
+prop 17 4
+wait .15
+shot p17_TERMITE
+prop 18 4
+wait .15
+shot p18_BIGFERN
+prop 19 4
+wait .15
+shot p19_HEARTTREE

@@ -2,18 +2,21 @@
 #include <map>
 #include <thread>
 World g_world;
+// Every field: its middle, and whether its neighbour already has the fence between them. The first four touch the yard.
+struct Site { float x, z; bool shared; };
+static const Site SITE[FIELDS] = {{-33, -59, true}, {33, -59, true}, {-33, 59, true}, {33, 59, true}, {-75, -59, true}, {-75, 59, true}, {75, 59, true}, {-117, 59, true}, {-117, -59, true}, {-159, -59, true}, {33, 105, false}, {75, 105, true}, {-40, 105, false}, {-33, -105, false}, {-159, 66, false}, {-201, -59, true}};
 static vec2 warp(float x, float z) {
     return {x + (fbm(x * .008f, z * .008f, 3, 0, 11) - .5f) * 130, z + (fbm(x * .008f, z * .008f, 3, 0, 17) - .5f) * 130};
 }
 static void rawWeights(float x, float z, float w[BIOMES]) {
     vec2 p = warp(x, z);
     float t = 0, best = 1e9f, d[BIOMES];
-    for (int i = 0; i < BIOMES; i++) {
+    for (int i = 0; i < OUTER; i++) {
         d[i] = hypotf(p.x - BI[i].cx, p.y - BI[i].cz) - (i == MEADOW ? 40.f : 0.f);
         best = std::min(best, d[i]);
     }
-    for (int i = 0; i < BIOMES; i++) t += w[i] = expf(-(d[i] - best) / 15.f);
-    for (int i = 0; i < BIOMES; i++) w[i] /= t;
+    std::fill(w, w + BIOMES, 0.f); for (int i = 0; i < OUTER; i++) t += w[i] = expf(-(d[i] - best) / 15.f);
+    for (int i = 0; i < OUTER; i++) w[i] /= t;
 }
 static float ridged(float x, float z, int seed) { return 1 - fabsf(fbm(x, z, 4, 0, seed) * 2 - 1); }
 static float rawHeight(float x, float z, const float w[BIOMES]) {
@@ -32,105 +35,57 @@ static float rawHeight(float x, float z, const float w[BIOMES]) {
     h[BLOSSOM] = 3.2f + 13 * n * big * 1.6f;
     h[FEN] = -1.9f + 5.4f * n; // a third of it lies under water
     float s = 0;
-    for (int i = 0; i < BIOMES; i++) s += w[i] * h[i];
+    for (int i = 0; i < OUTER; i++) s += w[i] * h[i];
     // Coastline: ellipse with noise, cut early in the south for the beach.
     float r = hypotf(x * 1.0f, (z + 40) * 1.03f) + (fbm(x * .01f, z * .01f, 3, 0, 61) - .5f) * 90;
     float edge = smooth(600, 690, r);
     float beach = smooth(455, 580, z + (fbm(x * .012f, 3.3f, 3, 0, 63) - .5f) * 70);
     float y = mix(mix(s, -13, edge), -9, beach), land = 0, wob = (fbm(x * .009f, z * .009f, 3, 0, 65) - .5f) * 110;
-    for (int i = FROST; i < BIOMES; i++) land = std::max(land, 1 - smooth(222, 312, hypotf(x - BI[i].cx, z - BI[i].cz) + wob)); // the far lands join on as big round capes
+    for (int i = FROST; i < OUTER; i++) land = std::max(land, 1 - smooth(222, 312, hypotf(x - BI[i].cx, z - BI[i].cz) + wob)); // the far lands join on as big round capes
     return mix(y, s, land);
 }
 float World::height(float x, float z) const {
-    float gx = clampf((x + HALF_WORLD) / CELL, 0, GRID - 1.001f), gz = clampf((z + HALF_WORLD) / CELL, 0, GRID - 1.001f);
+    float gx = clampf((x + half) / CELL, 0, grid - 1.001f), gz = clampf((z + half) / CELL, 0, grid - 1.001f);
     int i = int(gx), j = int(gz); float fx = gx - i, fz = gz - j;
-    const float* p = &h[j * GRID + i];
-    return mix(mix(p[0], p[1], fx), mix(p[GRID], p[GRID + 1], fx), fz);
+    const float* p = &h[j * grid + i];
+    return mix(mix(p[0], p[1], fx), mix(p[grid], p[grid + 1], fx), fz);
 }
 vec3 World::normal(float x, float z) const {
     return norm(vec3{height(x - 1.5f, z) - height(x + 1.5f, z), 3, height(x, z - 1.5f) - height(x, z + 1.5f)});
 }
-static int texel(float x, float z) {
-    int i = int(clampf((x + HALF_WORLD) / CELL + .5f, 0, GRID - 1)), j = int(clampf((z + HALF_WORLD) / CELL + .5f, 0, GRID - 1));
-    return (j * GRID + i) * 4;
+size_t World::spot(float x, float z) const {
+    int i = int(clampf((x + half) / CELL + .5f, 0, float(grid - 1))), j = int(clampf((z + half) / CELL + .5f, 0, float(grid - 1)));
+    return size_t(j * grid + i);
+}
+void World::setLand(size_t at, const float w[BIOMES]) {
+    uint8_t *I = &landI[at * MIX], *V = &landW[at * MIX]; std::fill(V, V + MIX, uint8_t(0));
+    for (int k = 0; k < BIOMES; k++) { uint8_t q = uint8_t(w[k] * 255 + .5f); if (q <= V[MIX - 1]) continue; int s = MIX - 1; while (s > 0 && V[s - 1] < q) V[s] = V[s - 1], I[s] = I[s - 1], s--; V[s] = q; I[s] = uint8_t(k); }
 }
 void World::weights(float x, float z, float w[BIOMES]) const {
-    int t = texel(x, z);
-    for (int i = 0; i < 4; i++) w[i] = bioA[t + i] / 255.f;
-    w[4] = bioB[t] / 255.f; w[5] = bioB[t + 1] / 255.f; for (int i = 0; i < 4; i++) w[6 + i] = bioC[t + i] / 255.f;
+    size_t t = spot(x, z) * MIX; std::fill(w, w + BIOMES, 0.f);
+    for (int k = 0; k < MIX; k++) if (landW[t + k]) w[landI[t + k]] = landW[t + k] / 255.f;
 }
-Biome World::biome(float x, float z) const {
-    float w[BIOMES]; weights(x, z, w);
-    return Biome(std::max_element(w, w + BIOMES) - w);
-}
-float World::path(float x, float z) const { return bioB[texel(x, z) + 2] / 255.f; }
+Biome World::biome(float x, float z) const { return Biome(landI[spot(x, z) * MIX]); }
+float World::path(float x, float z) const { return way[spot(x, z) * 2] / 255.f; }
 void World::addCollider(float x, float z, float r, float top) {
-    int cx = int((x + HALF_WORLD) / 16), cz = int((z + HALF_WORLD) / 16);
-    if (cx < 0 || cz < 0 || cx >= BUCKETS || cz >= BUCKETS) return;
-    buckets[cz * BUCKETS + cx].push_back(int(col.size()));
+    int cx = int((x + half) / 16), cz = int((z + half) / 16);
+    if (cx < 0 || cz < 0 || cx >= nb || cz >= nb) return;
+    buckets[cz * nb + cx].push_back(int(col.size()));
     col.push_back({x, z, r, top});
 }
 
-void World::generate() {
-    h.assign(GRID * GRID, 0); bioA.assign(GRID * GRID * 4, 0); bioB.assign(GRID * GRID * 4, 0); bioC.assign(GRID * GRID * 4, 0); nodes.clear();
-    buckets.assign(size_t(BUCKETS * BUCKETS), {}); col.clear(); pools.clear(); vents.clear(); spikes.clear(); plants.clear(); props.clear(); ranges.clear(); glows.clear();
-    unsigned nt = std::max(2u, std::thread::hardware_concurrency());
-    std::vector<std::thread> th;
-    for (unsigned t = 0; t < nt; t++) th.emplace_back([&, t] {
-        for (int j = int(t); j < GRID; j += int(nt)) for (int i = 0; i < GRID; i++) {
-            float x = i * CELL - HALF_WORLD, z = j * CELL - HALF_WORLD, w[BIOMES];
-            rawWeights(x, z, w);
-            h[j * GRID + i] = rawHeight(x, z, w);
-            uint8_t* a = &bioA[(j * GRID + i) * 4]; uint8_t* b = &bioB[(j * GRID + i) * 4]; uint8_t* c = &bioC[(j * GRID + i) * 4];
-            for (int k = 0; k < 4; k++) a[k] = uint8_t(w[k] * 255 + .5f), c[k] = uint8_t(w[6 + k] * 255 + .5f);
-            b[0] = uint8_t(w[4] * 255 + .5f); b[1] = uint8_t(w[5] * 255 + .5f);
-        }
-    });
-    for (auto& t : th) t.join();
-
-    auto blend = [&](float cx, float cz, float reach, auto fn) { // fn(x, z, float& height, uint8_t* bioB)
-        int i0 = std::max(0, int((cx - reach + HALF_WORLD) / CELL)), i1 = std::min(GRID - 1, int((cx + reach + HALF_WORLD) / CELL) + 1);
-        int j0 = std::max(0, int((cz - reach + HALF_WORLD) / CELL)), j1 = std::min(GRID - 1, int((cz + reach + HALF_WORLD) / CELL) + 1);
-        for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
-            fn(i * CELL - HALF_WORLD, j * CELL - HALF_WORLD, h[j * GRID + i], &bioB[(j * GRID + i) * 4]);
-    };
-    // Ponds sit at sea level.
-    const vec3 ponds[] = {{-98, 33, -128}, {128, 27, 92}, {-150, 24, 120}, {70, 20, -118}};
-    for (vec3 p : ponds) blend(p.x, p.z, p.y + 26, [&](float x, float z, float& y, uint8_t*) {
-        float d = hypotf(x - p.x, z - p.z) + (vnoise(x * .06f, z * .06f, 0, 9) - .5f) * 12;
-        y = mix(-2.6f, y, smooth(p.y - 12, p.y + 22, d));
-    });
-    // Boss arenas: flat discs at local height.
-    const vec2 ar[BIOMES] = {{46, -222}, {-60, 415}, {-505, -20}, {505, -40}, {-360, -470}, {360, -480}, {20, -860}, {650, 410}, {-650, 430}, {-870, -290}};
-    for (int b = 0; b < BIOMES; b++) {
-        float y = std::max(2.f, height(ar[b].x, ar[b].y));
-        arena[b] = {ar[b].x, y, ar[b].y};
-    }
-    // Paths: polylines from the ranch gates to each arena, graded so they can always be walked.
-    struct Line { std::vector<vec2> p; };
-    const std::vector<Line> lines = {
-        {{{0, 0}, {-70, -2}, {-160, -18}, {-250, 6}, {-340, -30}, {-430, -8}, {-505, -20}}},
-        {{{0, 0}, {70, -2}, {160, 14}, {240, -14}, {330, 0}, {420, -46}, {505, -40}}},
-        {{{0, 0}, {4, 60}, {-14, 140}, {24, 220}, {-4, 300}, {-44, 360}, {-60, 415}}},
-        {{{70, -2}, {98, -46}, {62, -104}, {30, -160}, {46, -222}}},
-        {{{46, -222}, {-40, -262}, {-130, -300}, {-210, -372}, {-290, -410}, {-360, -470}}},
-        {{{46, -222}, {120, -270}, {190, -330}, {230, -400}, {290, -450}, {360, -480}}},
-        {{{-160, -18}, {-190, 90}, {-140, 190}, {-14, 260}}},
-        {{{-130, -300}, {-80, -400}, {-50, -510}, {16, -620}, {-24, -740}, {20, -860}}},
-        {{{160, 14}, {196, 110}, {290, 190}, {400, 262}, {520, 336}, {650, 410}}},
-        {{{-190, 90}, {-290, 150}, {-400, 236}, {-520, 330}, {-650, 430}}},
-        {{{-430, -8}, {-530, -100}, {-640, -176}, {-745, -212}, {-870, -290}}},
-    };
+// Polylines, graded so they can always be walked. Over the sea they become causeways.
+void World::roads(const std::vector<std::vector<vec2>>& lines) {
     for (auto& l : lines) {
         std::vector<vec3> pts;
-        for (size_t s = 0; s + 1 < l.p.size(); s++) {
-            auto at = [&](int k) { return l.p[size_t(std::clamp(k, 0, int(l.p.size()) - 1))]; };
+        for (size_t s = 0; s + 1 < l.size(); s++) {
+            auto at = [&](int k) { return l[size_t(std::clamp(k, 0, int(l.size()) - 1))]; };
             vec2 a = at(int(s) - 1), b = at(int(s)), c = at(int(s) + 1), d = at(int(s) + 2);
             int n = std::max(2, int(len(c - b) / 2));
             for (int k = 0; k < n; k++) {
                 float t = float(k) / n, t2 = t * t, t3 = t2 * t;
                 vec2 q = (b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * t2 + (b * 3 - a - c * 3 + d) * t3) * .5f;
-                pts.push_back({q.x, std::max(1.2f, height(q.x, q.y)), q.y});
+                pts.push_back({q.x, std::max(lands > OUTER ? 1.9f : 1.2f, height(q.x, q.y)), q.y});
             }
         }
         for (int pass = 0; pass < 260; pass++) for (size_t k = 1; k + 1 < pts.size(); k++) pts[k].y = (pts[k - 1].y + pts[k + 1].y) * .5f;
@@ -142,26 +97,94 @@ void World::generate() {
             if (it == best.end() || d < it->second.x) best[id] = {d, p.y};
         });
         for (auto& [id, b] : best) {
-            float x = (id % GRID) * CELL - HALF_WORLD, z = (id / GRID) * CELL - HALF_WORLD;
+            float x = (id % grid) * CELL - half, z = (id / grid) * CELL - half;
             float d = b.x + (vnoise(x * .22f, z * .22f, 0, 3) - .5f) * 2.2f;
             h[id] = mix(b.y, h[id], smooth(4, 16, b.x));
-            uint8_t* o = &bioB[id * 4];
-            o[2] = std::max(o[2], uint8_t(255 * smooth(4.6f, 2.2f, d)));
-            o[3] = std::max(o[3], uint8_t(255 * smooth(4.2f, 2.4f, d)));
+            uint8_t* o = &way[size_t(id) * 2];
+            o[0] = std::max(o[0], uint8_t(255 * smooth(4.6f, 2.2f, d)));
+            o[1] = std::max(o[1], uint8_t(255 * smooth(4.2f, 2.4f, d)));
         }
     }
-    for (int b = 0; b < BIOMES; b++) blend(arena[b].x, arena[b].z, 44, [&](float x, float z, float& y, uint8_t* o) {
+}
+void World::level(int b) {
+    blend(arena[b].x, arena[b].z, 44, [&](float x, float z, float& y, uint8_t* o) {
         float d = hypotf(x - arena[b].x, z - arena[b].z);
         y = mix(arena[b].y, y, smooth(27, 43, d));
-        o[2] = std::max(o[2], uint8_t(200 * smooth(24, 15, d + vnoise(x * .3f, z * .3f) * 5)));
-        o[3] = std::max(o[3], uint8_t(255 * smooth(27, 21, d)));
+        o[0] = std::max(o[0], uint8_t(200 * smooth(24, 15, d + vnoise(x * .3f, z * .3f) * 5)));
+        o[1] = std::max(o[1], uint8_t(255 * smooth(27, 21, d)));
     });
+}
+// Lava and other pools: below a level surface with a raised rim.
+void World::carve(Rng& r, PoolKind kind, Biome b, int want, float rmin, float rmax) {
+        for (int tries = 0, made = 0; tries < 3000 && made < want; tries++) {
+            float x = BI[b].cx + r.f(-190, 190), z = BI[b].cz + r.f(-190, 190), rad = r.f(rmin, rmax);
+            float w[BIOMES]; weights(x, z, w); if (height(x, z) < 1.5f && b >= OUTER) continue;
+            if (w[b] < .93f || dist2d(arena[b], {x, 0, z}) < rad + 34 || normal(x, z).y < .93f) continue;
+            bool ok = true; if (b >= OUTER) for (int k = BIOMES; k < BOSSES; k++) ok = ok && dist2d(arena[k], {x, 0, z}) > rad + 24;
+            for (float a = 0; a < TAU; a += .5f) for (float q = .5f; q <= 1.6f; q += .5f) ok = ok && path(x + cosf(a) * (rad * q + 4), z + sinf(a) * (rad * q + 4)) < .02f;
+            for (auto& o : pools) ok = ok && hypotf(o.x - x, o.z - z) > o.r + rad + 14;
+            if (!ok) continue;
+            float lvl = height(x, z) - .2f; if (kind == ICE || kind == QUICKSAND || kind == SYRUP) { // a flat floor just under the surface
+                blend(x, z, rad + 16, [&](float px_, float pz, float& y, uint8_t* o) { float d = hypotf(px_ - x, pz - z) + (vnoise(px_ * .17f, pz * .17f, 0, 5) - .5f) * 5; y = mix(lvl - (kind == ICE ? .05f : .25f), y, smooth(rad + 1, rad + 14, d)); o[1] = std::max(o[1], uint8_t(255 * smooth(rad + 3, rad, d))); });
+                pools.push_back({x, z, rad + 1.5f, lvl, kind}); made++; continue; }
+            blend(x, z, rad + 14, [&](float px_, float pz, float& y, uint8_t* o) {
+                float d = hypotf(px_ - x, pz - z) + (vnoise(px_ * .17f, pz * .17f, 0, 5) - .5f) * 5;
+                y = d < rad ? mix(lvl - 2.4f, lvl + .5f, smooth(rad - 6, rad, d)) : mix(std::max(lvl + .5f, std::min(y, lvl + 1.6f)), y, smooth(rad, rad + 12, d));
+                o[1] = std::max(o[1], uint8_t(255 * smooth(rad + 3, rad, d)));
+            });
+            pools.push_back({x, z, rad + 2, lvl, kind}); made++;
+            glows.push_back({{x, lvl + 1.4f, z}, kind == LAVA ? b == HEART ? vec3{1.9f, .10f, .42f} : vec3{1.9f, .52f, .10f} : vec3{.62f, .16f, 1.05f}, rad + 11, false});
+        }
+    }
+void World::generate() {
+    grid = INNER_GRID; half = INNER_HALF; nb = int(2 * half / 16); lands = OUTER; gates.clear(); islets.clear();
+    h.assign(size_t(grid * grid), 0); landI.assign(size_t(grid * grid * MIX), 0); landW.assign(size_t(grid * grid * MIX), 0); way.assign(size_t(grid * grid * 2), 0); nodes.clear();
+    buckets.assign(size_t(nb * nb), {}); col.clear(); pools.clear(); vents.clear(); spikes.clear(); plants.clear(); props.clear(); ranges.clear(); glows.clear();
+    unsigned nt = std::max(2u, std::thread::hardware_concurrency());
+    std::vector<std::thread> th;
+    for (unsigned t = 0; t < nt; t++) th.emplace_back([&, t] {
+        for (int j = int(t); j < grid; j += int(nt)) for (int i = 0; i < grid; i++) {
+            float x = i * CELL - half, z = j * CELL - half, w[BIOMES];
+            rawWeights(x, z, w);
+            h[j * grid + i] = rawHeight(x, z, w);
+            setLand(size_t(j * grid + i), w);
+        }
+    });
+    for (auto& t : th) t.join();
+
+    // Ponds sit at sea level.
+    const vec3 ponds[] = {{-98, 33, -128}, {128, 27, 92}, {-150, 24, 120}, {70, 20, -118}};
+    for (vec3 p : ponds) blend(p.x, p.z, p.y + 26, [&](float x, float z, float& y, uint8_t*) {
+        float d = hypotf(x - p.x, z - p.z) + (vnoise(x * .06f, z * .06f, 0, 9) - .5f) * 12;
+        y = mix(-2.6f, y, smooth(p.y - 12, p.y + 22, d));
+    });
+    // Boss arenas: flat discs at local height.
+    const vec2 ar[OUTER] = {{46, -222}, {-60, 415}, {-505, -20}, {505, -40}, {-360, -470}, {360, -480}, {20, -860}, {650, 410}, {-650, 430}, {-870, -290}};
+    for (int b = 0; b < OUTER; b++) {
+        float y = std::max(2.f, height(ar[b].x, ar[b].y));
+        arena[b] = {ar[b].x, y, ar[b].y};
+    }
+    // Paths: polylines from the ranch gates to each arena, graded so they can always be walked.
+    const std::vector<std::vector<vec2>> lines = {
+        {{0, 0}, {-70, -2}, {-160, -18}, {-250, 6}, {-340, -30}, {-430, -8}, {-505, -20}},
+        {{0, 0}, {70, -2}, {160, 14}, {240, -14}, {330, 0}, {420, -46}, {505, -40}},
+        {{0, 0}, {4, 60}, {-14, 140}, {24, 220}, {-4, 300}, {-44, 360}, {-60, 415}},
+        {{70, -2}, {98, -46}, {62, -104}, {30, -160}, {46, -222}},
+        {{46, -222}, {-40, -262}, {-130, -300}, {-210, -372}, {-290, -410}, {-360, -470}},
+        {{46, -222}, {120, -270}, {190, -330}, {230, -400}, {290, -450}, {360, -480}},
+        {{-160, -18}, {-190, 90}, {-140, 190}, {-14, 260}},
+        {{-130, -300}, {-80, -400}, {-50, -510}, {16, -620}, {-24, -740}, {20, -860}},
+        {{160, 14}, {196, 110}, {290, 190}, {400, 262}, {520, 336}, {650, 410}},
+        {{-190, 90}, {-290, 150}, {-400, 236}, {-520, 330}, {-650, 430}},
+        {{-430, -8}, {-530, -100}, {-640, -176}, {-745, -212}, {-870, -290}},
+    };
+    roads(lines); for (int b = 0; b < OUTER; b++) level(b);
     // Ranch: a flat shelf.
     blend(0, 0, 110, [&](float x, float z, float& y, uint8_t* o) {
         float d = std::max(fabsf(x) - 60, fabsf(z) - 36);
         y = mix(4.f, y, smooth(0, 38, d));
-        if (hypotf(x, z * 1.1f) < 15) o[2] = std::max(o[2], uint8_t(235 * smooth(14, 9, hypotf(x, z * 1.1f) + vnoise(x * .4f, z * .4f) * 3)));
-        if (d < 3) o[3] = std::max<uint8_t>(o[3], uint8_t(150 * smooth(3, -4, d)));
+        if (hypotf(x, z * 1.1f) < 15) o[0] = std::max(o[0], uint8_t(235 * smooth(14, 9, hypotf(x, z * 1.1f) + vnoise(x * .4f, z * .4f) * 3)));
+        if (d < 3) o[1] = std::max<uint8_t>(o[1], uint8_t(150 * smooth(3, -4, d)));
     });
     const float px[4] = {-43, -23, 23, 43};
     for (int i = 0; i < YARD_PLOTS; i++) {
@@ -169,57 +192,37 @@ void World::generate() {
         plot[i].c = {px[i % 4], 4, z};
         plot[i].plaque = {px[i % 4] + (px[i % 4] < 0 ? 5.f : -5.f), 4, z + (i < 4 ? 8.3f : -8.3f)};
         blend(px[i % 4], z, 10, [&](float x, float zz, float&, uint8_t* o) {
-            if (fabsf(x - plot[i].c.x) < 8.2f && fabsf(zz - z) < 8.2f) o[3] = 255;
+            if (fabsf(x - plot[i].c.x) < 8.2f && fabsf(zz - z) < 8.2f) o[1] = 255;
         });
     }
     for (int f = 0; f < FIELDS; f++) { // two rows of two plots with a lane between them
-        float sx = f % 2 ? 1.f : -1.f, sz = f / 2 ? 1.f : -1.f; field[f] = {{33 * sx, 4, 59 * sz}, {33 * sx, 4, 36.6f * sz}};
-        for (int k = 0; k < FIELD_PLOTS; k++) { bool far_ = k / 2; float x = (k % 2 ? 43 : 23) * sx, z = (far_ ? 71.5f : 49.f) * sz, side = far_ ? -sz : sz; plot[YARD_PLOTS + f * FIELD_PLOTS + k] = {{x, 4, z}, {x + (k % 2 ? -5.f : 5.f) * sx, 4, z + side * 8.3f}}; }
+        const float X = SITE[f].x, Z = SITE[f].z, sx = X < 0 ? -1.f : 1.f, sz = Z < 0 ? -1.f : 1.f; field[f] = {{X, 4, Z}, {X, 4, Z - 22.4f * sz}};
+        for (int k = 0; k < FIELD_PLOTS; k++) { bool far_ = k / 2; float x = X + (k % 2 ? 10 : -10) * sx, z = Z + (far_ ? 12.5f : -10.f) * sz, side = far_ ? -sz : sz; plot[YARD_PLOTS + f * FIELD_PLOTS + k] = {{x, 4, z}, {x + (k % 2 ? -5.f : 5.f) * sx, 4, z + side * 8.3f}}; }
     }
-    bench = {-11.5f, 4, -9.5f}; { const float mx[MACHINES] = {-44, -30, -16, 16, 30, 44}; for (int i = 0; i < MACHINES; i++) { pad[i] = {mx[i], 4, 30}; blend(mx[i], 30, 6, [&](float x, float z, float&, uint8_t* o) { float d = hypotf(x - mx[i], z - 30.f); if (d < 4.4f) o[3] = 255; o[2] = std::max(o[2], uint8_t(215 * smooth(4.4f, 2.6f, d))); }); } }
+    bench = {-11.5f, 4, -9.5f}; { const float mx[MACHINES] = {-44, -30, -16, 16, 30, 44}; for (int i = 0; i < MACHINES; i++) { pad[i] = {mx[i], 4, 30}; blend(mx[i], 30, 6, [&](float x, float z, float&, uint8_t* o) { float d = hypotf(x - mx[i], z - 30.f); if (d < 4.4f) o[1] = 255; o[0] = std::max(o[0], uint8_t(215 * smooth(4.4f, 2.6f, d))); }); } }
     house = {0, 4, -24}; market = {-8.5f, 4, 15}; shop = {8.5f, 4, 15}; mill = {13.5f, 4, -33};
 
     // Lava and toxic pools: carve below a level surface with a raised rim.
     Rng r(77);
-    auto carve = [&](PoolKind kind, Biome b, int want, float rmin, float rmax) {
-        for (int tries = 0, made = 0; tries < 3000 && made < want; tries++) {
-            float x = BI[b].cx + r.f(-190, 190), z = BI[b].cz + r.f(-190, 190), rad = r.f(rmin, rmax);
-            float w[BIOMES]; weights(x, z, w);
-            if (w[b] < .93f || dist2d(arena[b], {x, 0, z}) < rad + 34 || normal(x, z).y < .93f) continue;
-            bool ok = true;
-            for (float a = 0; a < TAU; a += .5f) for (float q = .5f; q <= 1.6f; q += .5f) ok = ok && path(x + cosf(a) * (rad * q + 4), z + sinf(a) * (rad * q + 4)) < .02f;
-            for (auto& o : pools) ok = ok && hypotf(o.x - x, o.z - z) > o.r + rad + 14;
-            if (!ok) continue;
-            float lvl = height(x, z) - .2f; if (kind == ICE || kind == QUICKSAND) { // a flat floor just under the surface
-                blend(x, z, rad + 16, [&](float px_, float pz, float& y, uint8_t* o) { float d = hypotf(px_ - x, pz - z) + (vnoise(px_ * .17f, pz * .17f, 0, 5) - .5f) * 5; y = mix(lvl - (kind == ICE ? .05f : .25f), y, smooth(rad + 1, rad + 14, d)); o[3] = std::max(o[3], uint8_t(255 * smooth(rad + 3, rad, d))); });
-                pools.push_back({x, z, rad + 1.5f, lvl, kind}); made++; continue; }
-            blend(x, z, rad + 14, [&](float px_, float pz, float& y, uint8_t* o) {
-                float d = hypotf(px_ - x, pz - z) + (vnoise(px_ * .17f, pz * .17f, 0, 5) - .5f) * 5;
-                y = d < rad ? mix(lvl - 2.4f, lvl + .5f, smooth(rad - 6, rad, d)) : mix(std::max(lvl + .5f, std::min(y, lvl + 1.6f)), y, smooth(rad, rad + 12, d));
-                o[3] = std::max(o[3], uint8_t(255 * smooth(rad + 3, rad, d)));
-            });
-            pools.push_back({x, z, rad + 2, lvl, kind}); made++;
-            glows.push_back({{x, lvl + 1.4f, z}, kind == LAVA ? vec3{1.9f, .52f, .10f} : vec3{.62f, .16f, 1.05f}, rad + 11, false});
-        }
-    };
-    carve(LAVA, CINDER, 15, 7, 15);
-    carve(TOXIC, VIOLET, 12, 6, 11);
-    carve(ICE, FROST, 9, 11, 24); carve(QUICKSAND, DUNES, 11, 5, 9);
+    carve(r, LAVA, CINDER, 15, 7, 15);
+    carve(r, TOXIC, VIOLET, 12, 6, 11);
+    carve(r, ICE, FROST, 9, 11, 24); carve(r, QUICKSAND, DUNES, 11, 5, 9);
     placeProps(); placeNodes(); layFields();
-    landCells = 0; for (int j = 0; j < FOG_N; j++) for (int i = 0; i < FOG_N; i++) landCells += height((i + .5f) * FOG_CELL - HALF_WORLD, (j + .5f) * FOG_CELL - HALF_WORLD) > -4;
+    ring();
+    landCells = 0; for (int j = 0; j < FOG_N; j++) for (int i = 0; i < FOG_N; i++) landCells += height((i + .5f) * FOG_CELL - half, (j + .5f) * FOG_CELL - half) > -4;
 }
 
 void World::placeProps() {
     std::map<std::pair<int, int>, std::vector<Instance>> cells; // (mesh, 96m cell) -> instances
     auto put = [&](int mesh, vec3 p, float yaw, float s, vec3 tint = {1, 1, 1}, float sy = 1) {
-        int c = int((p.z + HALF_WORLD) / 96) * PROP_CELLS + int((p.x + HALF_WORLD) / 96);
+        int c = int((p.z + half) / 96) * int(2 * half / 96) + int((p.x + half) / 96);
         cells[{mesh, c}].push_back({p, yaw, {s, s * sy, s}, hashf(int(p.x * 7), int(p.z * 7)), tint, 0});
     };
     auto inPool = [&](float x, float z, float pad) { for (auto& p : pools) if (hypotf(p.x - x, p.z - z) < p.r + pad) return true; return false; };
-    auto inArena = [&](float x, float z, float pad) { for (auto& a : arena) if (dist2d(a, {x, 0, z}) < pad) return true; return false; };
+    auto inArena = [&](float x, float z, float pad) { for (int b = 0; b < lands; b++) if (dist2d(arena[b], {x, 0, z}) < pad) return true; return false; };
     Rng r(4242);
     const float step = 4.f;
-    for (float gz = -HALF_WORLD + 8; gz < HALF_WORLD - 8; gz += step) for (float gx = -HALF_WORLD + 8; gx < HALF_WORLD - 8; gx += step) {
+    for (float gz = -half + 8; gz < half - 8; gz += step) for (float gx = -half + 8; gx < half - 8; gx += step) {
         float x = gx + r.f(0, step), z = gz + r.f(0, step), roll = r.f(), yaw = r.f(0, TAU), v = r.f();
         float y = height(x, z);
         if (y < -4 || inYard(x, z, 4)) continue;
@@ -366,16 +369,15 @@ void World::placeProps() {
         if (p.sp == 0) addCollider(s.x, s.z, .35f, p.p.y + 5);
     }
     // Arenas.
-    for (int b = 0; b < BIOMES; b++) for (int i = 0; i < 11; i++) {
+    for (int b = 0; b < OUTER; b++) for (int i = 0; i < 11; i++) {
         float a = i * TAU / 11 + .2f, x = arena[b].x + cosf(a) * 27, z = arena[b].z + sinf(a) * 27;
         if (path(x, z) > .5f) continue;
         put(ME_STONE, {x, height(x, z) - .3f, z}, a + r.f(-.3f, .3f), r.f(.9f, 1.3f), BI[b].rock * 2.6f, r.f(.8f, 1.5f));
         addCollider(x, z, 1.1f, height(x, z) + 4);
     }
-    for (int b = 0; b < BIOMES; b++) put(ME_ALTAR, arena[b], 0, 1, BI[b].rock * 2.6f), addCollider(arena[b].x, arena[b].z, 1.1f, arena[b].y + 1.5f);
+    for (int b = 0; b < OUTER; b++) put(ME_ALTAR, arena[b], 0, 1, BI[b].rock * 2.6f), addCollider(arena[b].x, arena[b].z, 1.1f, arena[b].y + 1.5f);
     // Ranch.
-    put(ME_HOUSE, house, 0, 1); put(ME_MARKET, market, PI, 1); put(ME_WORKSHOP, shop, PI, 1); put(ME_MILL, mill, 0, 1); put(ME_BENCH, bench, 0, 1); for (float x = -1.6f; x <= 1.7f; x += .8f) addCollider(bench.x + x, bench.z, .75f, bench.y + 1.6f);
-    for (float x = -3.6f; x <= 3.7f; x += 1.8f) for (float z = -3; z <= 2.5f; z += 1.8f) addCollider(house.x + x, house.z + z, 1.2f, house.y + 6);
+    put(ME_MARKET, market, PI, 1); put(ME_WORKSHOP, shop, PI, 1); put(ME_MILL, mill, 0, 1); put(ME_BENCH, bench, 0, 1); for (float x = -1.6f; x <= 1.7f; x += .8f) addCollider(bench.x + x, bench.z, .75f, bench.y + 1.6f);
     for (float x = -1.8f; x <= 1.9f; x += 1.2f) addCollider(market.x + x, market.z, .9f, market.y + 3), addCollider(shop.x + x, shop.z, .9f, shop.y + 3);
     addCollider(mill.x, mill.z, 2.4f, mill.y + 12);
     for (int i = 0; i < YARD_PLOTS; i++) put(ME_PLAQUE, plot[i].plaque, i < 4 ? 0 : PI, 1), addCollider(plot[i].plaque.x, plot[i].plaque.z, .25f, 5.5f);
@@ -383,7 +385,7 @@ void World::placeProps() {
     lamp(-5, -8); lamp(5, -8); lamp(-5, 8); lamp(5, 8); lamp(-33, 4.2f); lamp(33, 4.2f); lamp(-33, -7.2f); lamp(33, -7.2f); lamp(-58, -5); lamp(58, -5); lamp(5, 36); lamp(-3, 24);
     lamp(-120, -16); lamp(-205, -12); lamp(115, 9); lamp(200, 5); lamp(-15, 105); lamp(8, 178); lamp(90, -78); lamp(38, -135); lamp(-37, 25); lamp(37, 25);
     for (vec2 a : {vec2{-300, 146}, vec2{-408, 230}, vec2{-524, 322}, vec2{204, 104}, vec2{296, 182}, vec2{408, 254}, vec2{524, 326}, vec2{-524, -106}, vec2{-634, -184}, vec2{-740, -220}, vec2{-90, -396}, vec2{-60, -470}}) lamp(a.x, a.y);
-    for (float x = -60; x < 60; x += 3) { if (fabsf(fabsf(x + 1.5f) - 33) < 3) continue; if (fabsf(x + 1.5f) > 5) put(ME_FENCE, {x + 1.5f, 4, 38}, 0, 1); put(ME_FENCE, {x + 1.5f, 4, -38}, 0, 1); } // the gaps are gates to the fields
+    for (float x = -60; x < 60; x += 3) { if (fabsf(fabsf(x + 1.5f) - 33) < 3) continue; if (fabsf(x + 1.5f) > 5) put(ME_FENCE, {x + 1.5f, 4, 38}, 0, 1); if (fabsf(x + 1.5f) > 3) put(ME_FENCE, {x + 1.5f, 4, -38}, 0, 1); } // the gaps are gates to the fields and to the houses in the north
     for (float z = -38; z < 38; z += 3) if (fabsf(z + 3.5f) > 6) put(ME_FENCE, {-60, 4, z + 1.5f}, PI / 2, 1), put(ME_FENCE, {60, 4, z + 1.5f}, PI / 2, 1);
     const vec2 yard[] = {{-52, -32}, {54, -31}, {-54, 31}, {53, 32}, {-9, -34}, {28, -33}};
     for (vec2 t : yard) { put(hashf(int(t.x), 1) < .5f ? ME_TREE_A : ME_TREE_B, {t.x, 3.9f, t.y}, t.x, 1.05f, hashf(int(t.x), 2) < .3f ? vec3{.62f, .27f, .36f} : vec3{.16f, .28f, .09f}); addCollider(t.x, t.y, .5f, 10); }
@@ -398,18 +400,18 @@ void World::addRange(int mesh, const std::vector<Instance>& list) {
         ranges.push_back(pr);
 }
 
-// Raw materials: every land has its own three kinds, and the road never runs over them.
-void World::placeNodes() {
-    Rng r(3131);
-    auto fits = [&](float x, float z, float gap) {
+bool World::fits(float x, float z, float gap) const { // room for a raw material
         if (height(x, z) < .8f || normal(x, z).y < .84f || path(x, z) > .02f || inYard(x, z, 5)) return false;
-        for (auto& a : arena) if (dist2d(a, {x, 0, z}) < 30) return false;
+        for (int b = 0; b < lands; b++) if (dist2d(arena[b], {x, 0, z}) < 30) return false;
         for (auto& p : pools) if (hypotf(p.x - x, p.z - z) < p.r + 3) return false;
         for (auto& n : nodes) if (hypotf(n.p.x - x, n.p.z - z) < gap) return false;
         for (auto& p : plants) if (hypotf(p.p.x - x, p.p.z - z) < 3.5f) return false;
-        bool ok = true; near(x, z, [&](const Collider& c) { ok = ok && hypotf(c.x - x, c.z - z) > c.r + 1.5f; }); return ok; };
+        bool ok = true; near(x, z, [&](const Collider& c) { ok = ok && hypotf(c.x - x, c.z - z) > c.r + 1.5f; }); return ok; }
+// Raw materials: every land has its own three kinds, and the road never runs over them.
+void World::placeNodes() {
+    Rng r(3131);
     auto put = [&](int m, float x, float z) { nodes.push_back({{x, height(x, z), z}, m, r.f(0, TAU), r.f(.88f, 1.25f), MAT[m].hits}); };
-    for (int b = 0; b < BIOMES; b++) for (int m : FOUND_IN[b]) for (int t = 0, made = 0; t < 2500 && made < 13; t++) {
+    for (int b = 0; b < OUTER; b++) for (int m : FOUND_IN[b]) for (int t = 0, made = 0; t < 2500 && made < 13; t++) {
         float s = b == MEADOW ? 215.f : b >= FROST ? 240.f : 185.f, x = BI[b].cx + r.f(-s, s), z = BI[b].cz + r.f(-s, s);
         if (biome(x, z) == b && fits(x, z, 12)) put(m, x, z), made++; }
     // The first ones lie close to home.
@@ -418,32 +420,43 @@ void World::placeNodes() {
     for (size_t i = 0; i < nodes.size(); i++) if (inField(nodes[i].p.x, nodes[i].p.z, 2)) for (int t = 0; t < 800; t++) { float a = r.f(0, TAU), d = r.f(75, 130), x = cosf(a) * d, z = sinf(a) * d; if (!inField(x, z, 4) && fits(x, z, 7)) { nodes[i].p = {x, height(x, z), z}; break; } }
 }
 
+void World::clearGround(const std::vector<vec3>& bare, const std::vector<vec4>& lanes) {
+    const vec2 lo{-24, -112}, hi{24, 0}; const int i0 = int((lo.x + half) / CELL), i1 = int((hi.x + half) / CELL), j0 = int((lo.y + half) / CELL), j1 = int((hi.y + half) / CELL); const bool first = wayWas.empty(); size_t k = 0;
+    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++, k += 2) {
+        uint8_t* o = &way[size_t(j * grid + i) * 2]; if (first) wayWas.push_back(o[0]), wayWas.push_back(o[1]); else o[0] = wayWas[k], o[1] = wayWas[k + 1]; const float x = i * CELL - half, z = j * CELL - half;
+        for (vec3 q : bare) if (hypotf(x - q.x, z - q.y) < q.z) o[1] = 255;
+        for (vec4 q : lanes) { const float dx = q.z - q.x, dz = q.w - q.y, t = sat(((x - q.x) * dx + (z - q.y) * dz) / std::max(.01f, dx * dx + dz * dz)), d = hypotf(x - q.x - dx * t, z - q.y - dz * t); o[0] = std::max(o[0], uint8_t(235 * smooth(2.6f, .9f, d))); o[1] = std::max(o[1], uint8_t(255 * smooth(2.8f, 1.2f, d))); }
+    }
+    wayDirty = true;
+}
+
 // The fields come last, on top of a finished world, so everything beyond them stays exactly where it was in older saves.
 void World::layFields() {
     const std::vector<float> was = h; const float R = 24; auto old = [&](float x, float z) { std::swap(h, const_cast<std::vector<float>&>(was)); float y = height(x, z); std::swap(h, const_cast<std::vector<float>&>(was)); return y; };
-    for (int j = 0; j < GRID; j++) for (int i = 0; i < GRID; i++) {
-        float x = i * CELL - HALF_WORLD, z = j * CELL - HALF_WORLD, d = std::max(fabsf(x) - 56, fabsf(z) - 82); if (d > R) continue;
-        size_t id = size_t(j * GRID + i); h[id] = mix(4.f, h[id], smooth(0, R, d)); uint8_t* o = &bioB[id * 4];
+    for (int j = 0; j < grid; j++) for (int i = 0; i < grid; i++) {
+        float x = i * CELL - half, z = j * CELL - half, d = std::min(std::max(fabsf(x) - 56, fabsf(z) - 82), std::max(fabsf(x) - 12, fabsf(z + 70) - 33)); for (int f = 4; f < FIELDS; f++) d = std::min(d, std::max(fabsf(x - field[f].c.x), fabsf(z - field[f].c.z)) - 23); if (d > R) continue;
+        size_t id = size_t(j * grid + i); h[id] = mix(4.f, h[id], smooth(0, R, d)); uint8_t* o = &way[size_t(id) * 2];
         for (auto& f : field) if (f.has(x, z)) {
-            float sz = f.c.z > 0 ? 1.f : -1.f, lane = fabsf(z * sz - 60.2f), gate = z * sz < 61 ? fabsf(x - f.c.x) : 99.f; if (fabsf(x - f.c.x) > 17) lane = 99;
-            float w = std::min(lane, gate) + (vnoise(x * .3f, z * .3f, 0, 4) - .5f) * 1.6f; o[2] = std::max(o[2], uint8_t(235 * smooth(2.8f, 1.3f, w))); o[3] = std::max<uint8_t>(o[3], uint8_t(std::max(150.f, 255 * smooth(3.4f, 2.f, w))));
-            for (int k = YARD_PLOTS; k < PLOTS; k++) if (fabsf(x - plot[k].c.x) < 8.2f && fabsf(z - plot[k].c.z) < 8.2f) o[3] = 255;
+            float sz = f.c.z > 0 ? 1.f : -1.f, lane = fabsf((z - f.c.z) * sz - 1.2f), gate = (z - f.c.z) * sz < 2 ? fabsf(x - f.c.x) : 99.f; if (fabsf(x - f.c.x) > 17) lane = 99;
+            float w = std::min(lane, gate) + (vnoise(x * .3f, z * .3f, 0, 4) - .5f) * 1.6f; o[0] = std::max(o[0], uint8_t(235 * smooth(2.8f, 1.3f, w))); o[1] = std::max<uint8_t>(o[1], uint8_t(std::max(150.f, 255 * smooth(3.4f, 2.f, w))));
+            for (int k = YARD_PLOTS; k < PLOTS; k++) if (fabsf(x - plot[k].c.x) < 8.2f && fabsf(z - plot[k].c.z) < 8.2f) o[1] = 255;
         }
     }
-    auto lift = [&](float x, float z) { return fabsf(x) < 56 + R + 2 && fabsf(z) < 82 + R + 2 ? height(x, z) - old(x, z) : 0.f; };
-    auto clear = [&](auto& list, auto at) { std::erase_if(list, [&](auto& q) { return inField(at(q).x, at(q).z, 1); }); for (auto& q : list) at(q).y += lift(at(q).x, at(q).z); };
+    auto lift = [&](float x, float z) { return fabsf(x) < 224 + R + 2 && fabsf(z) < 128 + R + 2 ? height(x, z) - old(x, z) : 0.f; };
+    auto taken = [&](float x, float z, float pad) { return inField(x, z, pad) || (fabsf(x) < 11.5f && z < -40.5f && z > -101); }; // the strip in the north is kept clear for the houses of friends
+    auto clear = [&](auto& list, auto at) { std::erase_if(list, [&](auto& q) { return taken(at(q).x, at(q).z, 1); }); for (auto& q : list) at(q).y += lift(at(q).x, at(q).z); };
     std::vector<Instance> all; std::swap(all, props); std::vector<PropRange> rs; std::swap(rs, ranges);
-    for (auto& g : rs) { std::vector<Instance> keep; for (uint32_t i = g.first; i < g.first + g.count; i++) { Instance q = all[i]; if (inField(q.pos.x, q.pos.z, fabsf(q.pos.z) < 38.5f ? -1.f : 1.f)) continue; q.pos.y += lift(q.pos.x, q.pos.z); keep.push_back(q); } if (!keep.empty()) addRange(g.mesh, keep); }
+    for (auto& g : rs) { std::vector<Instance> keep; for (uint32_t i = g.first; i < g.first + g.count; i++) { Instance q = all[i]; if (taken(q.pos.x, q.pos.z, fabsf(q.pos.z) < 38.5f ? -1.f : 1.f)) continue; q.pos.y += lift(q.pos.x, q.pos.z); keep.push_back(q); } if (!keep.empty()) addRange(g.mesh, keep); }
     clear(plants, [](auto& q) -> vec3& { return q.p; }); clear(glows, [](auto& q) -> vec3& { return q.p; }); clear(spikes, [](auto& q) -> vec3& { return q.p; }); clear(vents, [](auto& q) -> vec3& { return q.p; });
     for (auto& q : nodes) q.p.y += lift(q.p.x, q.p.z);
-    std::vector<Collider> cs; std::swap(cs, col); for (auto& b : buckets) b.clear(); for (auto& c : cs) if (!inField(c.x, c.z, c.z * c.z < 38 * 38 ? -1.f : 1.f)) addCollider(c.x, c.z, c.r, c.top + lift(c.x, c.z));
+    std::vector<Collider> cs; std::swap(cs, col); for (auto& b : buckets) b.clear(); for (auto& c : cs) if (!taken(c.x, c.z, c.z * c.z < 38 * 38 ? -1.f : 1.f)) addCollider(c.x, c.z, c.r, c.top + lift(c.x, c.z));
     for (vec3 s : {vec3{10.5f, 0, 62}, vec3{-9.5f, 1, 58}}) { Plant p; p.sp = int(s.y); p.p = {s.x, height(s.x, s.z), s.z}; p.count = 5; for (float& f : p.ripe) f = 1.2f; plants.push_back(p); if (p.sp == 0) addCollider(s.x, s.z, .35f, p.p.y + 5); } // the first food by the south gate, beside the road now
-    std::map<int, std::vector<Instance>> add; auto put = [&](int mesh, vec3 p, float yaw, float s = 1) { add[mesh * FIELDS + (p.x > 0) + 2 * (p.z > 0)].push_back({p, yaw, {s, s, s}, hashf(int(p.x * 7), int(p.z * 7)), {1, 1, 1}, 0}); };
-    for (auto& f : field) {
-        float sx = f.c.x > 0 ? 1.f : -1.f, sz = f.c.z > 0 ? 1.f : -1.f;
-        for (float t = -19.5f; t < 21; t += 3) put(ME_FENCE, {f.c.x + t, 4, f.c.z + FIELD_HALF * sz}, 0), put(ME_FENCE, {f.c.x - FIELD_HALF, 4, f.c.z + t}, PI / 2), put(ME_FENCE, {f.c.x + FIELD_HALF, 4, f.c.z + t}, PI / 2);
-        for (vec2 a : {vec2{33 * sx, 68 * sz}, vec2{52 * sx, 60.2f * sz}, vec2{14 * sx, 60.2f * sz}}) { put(ME_LAMP, {a.x, 4, a.y}, a.x < 0 ? PI / 2 : -PI / 2); addCollider(a.x, a.y, .2f, 7); glows.push_back({{a.x, 6.7f, a.y}, {1.55f, .84f, .32f}, 13, true}); }
+    std::map<int, std::vector<Instance>> add; auto put = [&](int mesh, vec3 p, float yaw, float s = 1) { add[mesh * 256 + int((p.x + 256) / 64) * 16 + int((p.z + 256) / 64)].push_back({p, yaw, {s, s, s}, hashf(int(p.x * 7), int(p.z * 7)), {1, 1, 1}, 0}); };
+    for (int k = 0; k < FIELDS; k++) {
+        const Field& f = field[k]; float sx = f.c.x > 0 ? 1.f : -1.f, sz = f.c.z > 0 ? 1.f : -1.f;
+        for (float t = -19.5f; t < 21; t += 3) { const bool front = fabsf(f.c.z) > 60 || fabsf(f.c.x + t) > 60; put(ME_FENCE, {f.c.x + t, 4, f.c.z + FIELD_HALF * sz}, 0); if (!SITE[k].shared || k < 4) put(ME_FENCE, {f.c.x - FIELD_HALF * sx, 4, f.c.z + t}, PI / 2); put(ME_FENCE, {f.c.x + FIELD_HALF * sx, 4, f.c.z + t}, PI / 2); if (front && k > 3 && fabsf(t) > 2.9f) put(ME_FENCE, {f.c.x + t, 4, f.c.z - FIELD_HALF * sz}, 0); }
+        for (vec2 a : {vec2{f.c.x, f.c.z + 9 * sz}, vec2{f.c.x + 19 * sx, f.c.z + 1.2f * sz}, vec2{f.c.x - 19 * sx, f.c.z + 1.2f * sz}}) { put(ME_LAMP, {a.x, 4, a.y}, a.x < 0 ? PI / 2 : -PI / 2); addCollider(a.x, a.y, .2f, 7); glows.push_back({{a.x, 6.7f, a.y}, {1.55f, .84f, .32f}, 13, true}); }
     }
     for (int i = YARD_PLOTS; i < PLOTS; i++) put(ME_PLAQUE, plot[i].plaque, plot[i].plaque.z > plot[i].c.z ? 0 : PI), addCollider(plot[i].plaque.x, plot[i].plaque.z, .25f, 5.5f);
-    for (auto& [key, list] : add) addRange(key / FIELDS, list);
+    for (auto& [key, list] : add) addRange(key / 256, list);
 }

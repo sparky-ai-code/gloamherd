@@ -1,0 +1,21 @@
+new
+hour 10
+god 3
+arena 10
+wait .5
+perf
+arena 13
+wait .5
+perf
+arena 15
+wait .5
+perf
+arena 16
+wait .5
+perf
+arena 21
+wait .5
+perf
+arena 23
+wait .5
+perf

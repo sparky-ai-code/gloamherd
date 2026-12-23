@@ -1,0 +1,49 @@
+# The jetpack: costs 100,000, needs the air, burns its tank, comes back, and stays after a reload
+new
+wipe
+coins 99999
+shop 12
+expect jetpack == 0
+coins 100000
+shop 12
+expect jetpack == 1
+expect coins == 0
+tp 0 10 0 0
+wait .5
+hold rise
+wait 1
+expect flying == 0
+hold -rise
+jump
+wait .1
+hold rise
+wait 2
+expect flying == 1
+expect y >= 10
+expect fuel <= 0.9
+wait 30
+expect fuel <= 0.5
+hold -rise
+wait 6
+expect ground == 1
+wait 6
+expect fuel >= 0.99
+expect hp >= 99
+jump
+hold rise
+hold fwd
+wait 4
+print x z y fuel
+hold -fwd
+hold -rise
+save
+load
+expect jetpack == 1
+# without one, holding the key does nothing
+new
+wait .5
+jump
+hold rise
+wait 2
+expect flying == 0
+expect y <= 6

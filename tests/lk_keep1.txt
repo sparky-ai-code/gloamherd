@@ -1,0 +1,20 @@
+new
+hour 11
+keeper 4 12
+wait 1
+shot k_hollow
+keeper 5 12
+wait 1
+shot k_highfell
+keeper 6 12
+wait 1
+shot k_frost
+keeper 9 12
+wait 1
+shot k_fen
+keeper 23 14
+wait 1
+shot k_last
+keeper 19 13
+wait 1
+shot k_brass

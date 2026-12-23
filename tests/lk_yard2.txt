@@ -1,0 +1,43 @@
+new
+hour 10
+coins 99999999
+build 0 pen
+build 1 garden
+build 2 pen
+build 3 garden
+up 0 0
+up 0 1
+up 0 2
+up 0 3
+up 0 4
+up 2 0
+up 2 1
+up 2 6
+up 2 2
+up 2 5
+up 1 0
+up 1 1
+up 1 2
+give food 0 9
+plant 1 0
+wait 2
+plot 0
+panel 0
+tp -44 -2 180 -6
+wait 1
+shot 1
+tp -20 -2 180 -6
+wait 1
+shot 2
+tp 20 -2 180 -6
+wait 1
+shot 3
+tp 44 -2 180 -6
+wait 1
+shot 4
+tp -43 -26 0 -25
+wait .5
+shot 5
+tp -23 -9 180 -20
+wait .5
+shot 6

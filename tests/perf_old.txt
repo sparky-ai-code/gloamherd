@@ -1,0 +1,17 @@
+new
+hour 10
+tp 0 -11 0 -4
+wait .5
+perf
+set shadows 0
+perf
+set effects 0
+perf
+set grass 0
+perf
+tp -330 -410 215 3
+set grass 2
+wait .5
+perf
+set grass 0
+perf

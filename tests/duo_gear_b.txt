@@ -1,0 +1,10 @@
+me Bobby 1
+joinfirst
+rest .5
+tp 3 -14 0
+rest .7
+hold fwd sprint
+rest .5
+hold -fwd -sprint
+until coins = 777 20
+leave

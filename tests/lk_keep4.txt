@@ -1,0 +1,21 @@
+new
+hour 12
+grove 16 60
+wait 5
+shot far_grove
+beat 16
+grove 16 14
+wait 6
+shot far_open
+gems 16
+wait .4
+shot gems
+royal 16
+wait .3
+shot royal
+gate 0 30
+wait 5
+shot sea_gate
+keeper 5 90
+wait 5
+shot highfell_far

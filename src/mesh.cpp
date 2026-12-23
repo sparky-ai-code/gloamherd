@@ -180,6 +180,7 @@ void ling(int s) {
         b.mt(M_SKIN).col(d.color * .7f); b.tube(bend({0, .12f, -.60f}, {0, .10f, -.85f}, {.12f, .26f, -.98f}, 6), [](float t) { return .06f * (1 - t * .6f); }, 7);
     }
 }
+} // namespace
 void shingles(Builder& b, float R, float y0, float y1, int rows, vec3 col, bool curl) {
     // Cone roof built from overlapping rounded tiles.
     for (int k = 0; k < rows; k++) {
@@ -192,20 +193,8 @@ void shingles(Builder& b, float R, float y0, float y1, int rows, vec3 col, bool 
         }
     }
 }
+namespace {
 void buildings() {
-    { // Cottage: round plank walls, tall crooked roof, warm windows.
-        Builder b(g_mesh[ME_HOUSE], 5);
-        b.mt(M_ROCK).col({.30f, .27f, .25f}); b.lathe({{4.3f, -.6f}, {4.3f, .45f}, {4.1f, .6f}, {0, .6f}}, 28);
-        b.mt(M_WOOD).col(vec3{.40f, .29f, .19f}); b.lathe({{3.9f, .5f}, {3.95f, 2.f}, {3.8f, 3.6f}}, 28);
-        b.mt(M_WOOD).col(WOOD * .75f); for (int i = 0; i < 10; i++) { float a = i * TAU / 10 + .31f; b.rod({sinf(a) * 4, .3f, cosf(a) * 4}, {sinf(a) * 3.9f, 3.7f, cosf(a) * 3.9f}, .16f, .13f, 7); }
-        b.mt(M_MATTE); shingles(b, 5.3f, 3.1f, 8.6f, 13, {.22f, .12f, .22f}, true);
-        b.mt(M_MATTE).col({.12f, .07f, .12f}); b.lathe({{4.9f, 3.35f}, {.1f, 8.7f}, {0, 9.4f}}, 20);
-        b.mt(M_WOOD).col({.24f, .14f, .09f}); b.box({0, 1.75f, 3.9f}, {.85f, 1.25f, .16f}); b.ball({0, 3.0f, 3.86f}, {.85f, .55f, .19f}, 16, 8);
-        b.mt(M_BRASS).col(BRASS); b.ball({.55f, 1.7f, 4.1f}, {.09f, .09f, .09f});
-        b.mt(M_ROCK).col({.28f, .25f, .24f}); for (int k = 0; k < 3; k++) b.box({0, .42f - .2f * k, 4.4f + .4f * k}, {1.3f, .12f, .35f});
-        for (float a : {-.75f, .75f, 2.2f, -2.2f}) { vec3 o{sinf(a) * 3.93f, 2.1f, cosf(a) * 3.93f}; b.mt(M_GLOW).col({1.f, .60f, .22f}, .34f); b.ball(o, {.55f, .62f, .55f}, 14, 8); b.mt(M_WOOD).col(WOOD * .6f); vec3 ax{sinf(a), 0, cosf(a)}; b.torus(o + ax * .22f, ax, .58f, .085f, 18, 6); b.rod(o + ax * .55f + vec3{0, -.5f, 0}, o + ax * .55f + vec3{0, .5f, 0}, .035f, .035f, 5); }
-        b.mt(M_ROCK).col({.27f, .23f, .22f}); b.rod({2.3f, 4.5f, -1.2f}, {2.5f, 8.f, -1.3f}, .5f, .42f, 9);
-    }
     for (int kind = 0; kind < 2; kind++) { // Market and workshop share the stall frame.
         Builder b(g_mesh[kind ? ME_WORKSHOP : ME_MARKET], 9);
         b.mt(M_WOOD).col(WOOD); for (float x : {-2.1f, 2.1f}) for (float z : {-1.2f, 1.2f}) b.rod({x, -.3f, z}, {x * .97f, z > 0 ? 2.7f : 3.3f, z}, .12f, .10f, 7);
@@ -314,18 +303,6 @@ void props() {
         for (float sx : {-1.f, 1.f}) { b.tube(bend({sx * .28f, .92f, .02f}, {sx * .75f, 1.05f, 0}, {sx * .62f, 1.55f, .22f}, 9), [](float t) { return .13f * (1 - t) + .012f; }, 9, 1); b.ball({sx * .58f, .06f, .38f}, {.20f, .11f, .24f}, 10, 6); } }
     { Builder b(g_mesh[ME_BOSS_CROWN]); b.mt(M_BRASS).col(BRASS); b.torus({0, 0, 0}, {0, 1, 0}, .34f, .05f, 24, 6); for (int k = 0; k < 7; k++) { float a = k * TAU / 7; b.rod({cosf(a) * .34f, 0, sinf(a) * .34f}, {cosf(a) * .42f, .34f, sinf(a) * .42f}, .06f, .01f, 5); } }
     { Builder b(g_mesh[ME_STATUE]); b.mt(M_BRASS).col(BRASS * 1.1f); b.ball({0, 1.6f, 0}, {.5f, .5f, .5f}); }
-    // Viewmodel: horn along -z, bell at the front, tail curling back towards the hand.
-    { Builder b(g_mesh[ME_HORN], 71); std::vector<vec3> p; const int n = 54;
-        for (int i = 0; i <= n; i++) { float t = float(i) / n; if (t < .45f) { float s = t / .45f; p.push_back({s * s * .05f, -s * s * .05f, -.95f + s * .95f}); } else { float s = (t - .45f) / .55f, a = s * TAU * 1.05f; p.push_back({.05f + .19f * s + .05f * sinf(a), -.05f - .20f * (1 - cosf(a)) * .75f, s * .22f + .17f * sinf(a)}); } }
-        b.mt(M_STRIPE).col(CREAM); b.tube(p, [](float t) { float s = sat(t / .45f); float bell = .285f * powf(1 - s, 1.5f); return t < .45f ? .105f + bell + .02f * sinf(s * 40) * (1 - s) * .5f : mix(.105f, .03f, (t - .45f) / .55f); }, 30, 5.2f, false);
-        for (int k = 0; k < 13; k++) { float a = k * TAU / 13; vec3 o{cosf(a) * .37f, sinf(a) * .37f, -.95f}; b.blade(o + vec3{0, 0, .03f}, {cosf(a) * .7f, sinf(a) * .7f, -1}, {-sinf(a), cosf(a), 0}, .13f, .095f, 0, 4, .3f, 0); } // scalloped lip
-        b.mt(M_MATTE).col({.10f, .04f, .07f}); { std::vector<vec3> q; for (int i = 0; i <= 8; i++) q.push_back({0, 0, -.96f + i * .06f}); size_t i0 = b.m.i.size(), v0 = b.m.v.size(); b.ao = .5f; b.tube(q, [](float t) { return .36f * powf(1 - t, 1.3f) + .02f; }, 24); b.ao = 1; for (size_t i = i0; i < b.m.i.size(); i += 3) std::swap(b.m.i[i], b.m.i[i + 1]); for (size_t v = v0; v < b.m.v.size(); v++) b.m.v[v].n = -b.m.v[v].n; }
-        b.mt(M_BRASS).col(BRASS); for (float s : {.30f, .56f, .80f}) { float R = .108f + .285f * powf(1 - s, 1.5f); b.torus({s * s * .05f, -s * s * .05f, -.95f + s * .95f}, {0, 0, 1}, R + .006f, .017f, 28, 7); }
-        b.lathe({{.10f, .12f}, {.13f, .135f}, {.105f, .16f}, {.12f, .185f}, {.07f, .20f}}, 20); b.lathe({{.09f, .47f}, {.10f, .485f}, {.04f, .515f}, {.02f, .54f}, {0, .55f}}, 20); // jar foot and cap
-        for (int k = 0; k < 3; k++) { float a = k * TAU / 3 + .5f; b.tube(bend({cosf(a) * .10f, .18f, sinf(a) * .10f}, {cosf(a) * .28f, .33f, sinf(a) * .28f}, {cosf(a) * .08f, .49f, sinf(a) * .08f}, 8), [](float) { return .008f; }, 5); }
-        for (auto& v : b.m.v) if (v.mat == M_BRASS && v.p.y > .115f && v.p.z > -.2f) v.p.z -= .16f; }
-    { Builder b(g_mesh[ME_JAR]); b.mt(M_GLASS).col({.5f, .6f, .6f}); b.lathe(profile({{.08f, .19f}, {.165f, .24f}, {.185f, .34f}, {.14f, .44f}, {.06f, .49f}}, 14), 24); for (auto& v : b.m.v) v.p.z -= .16f; }
-    { Builder b(g_mesh[ME_JARFILL]); b.mt(M_FRUIT).col({1, 1, 1}, .1f); b.ex = 1; b.lathe(profile({{0, .195f}, {.10f, .20f}, {.155f, .24f}, {.172f, .32f}, {.165f, .37f}, {0, .372f}}, 14), 20); for (auto& v : b.m.v) v.p.z -= .16f; }
     // Food
     { Builder b(g_mesh[ME_FOOD0 + 0]); b.mt(M_FRUIT).col(FD[0].col); b.ball({0, 0, 0}, {.21f, .20f, .21f}, 16, 10); b.mt(M_MATTE).col({.12f, .08f, .04f}); b.rod({0, .18f, 0}, {.03f, .28f, 0}, .018f, .012f, 5); b.col({.16f, .30f, .08f}); b.blade({.02f, .25f, 0}, {1, .3f, .2f}, {0, 0, 1}, .2f, .06f, .5f); }
     for (int s : {1, 5}) { Builder b(g_mesh[ME_FOOD0 + s], uint32_t(s)); bool g = s == 5; b.T = translate({0, -.18f, 0}); b.mt(M_MATTE).col(g ? vec3{.30f, .42f, .46f} : vec3{.62f, .54f, .42f}); b.lathe({{.09f, 0}, {.065f, .1f}, {.07f, .22f}}, 10); b.mt(g ? M_GLOW : M_FRUIT).col(FD[s].col, g ? .55f : 0); b.lathe(profile({{.06f, .19f}, {.20f, .17f}, {.215f, .22f}, {.13f, .36f}, {0, .40f}}, 10), 16); if (!g) { b.mt(M_MATTE).col({.80f, .72f, .60f}); for (int k = 0; k < 6; k++) { float a = k * 1.1f; b.ball({sinf(a) * .13f, .33f, cosf(a) * .13f}, {.028f, .016f, .028f}, 6, 4); } } }
@@ -357,7 +334,7 @@ vec3 fruitOffset(int sp, int i) {
     }
 }
 void buildMeshes() {
-    props(); farProps(); farFoods(); machineModels(); rancher();
-    for (int s = 0; s < SPECIES; s++) if (s <= DIGLING) ling(s); else farLing(s);
+    hornModels(); props(); farProps(); farFoods(); machineModels(); rancher(); ringProps(); ringFoods(); houseModels(); trimEverything(); relicModels();
+    for (int s = 0; s < SPECIES; s++) if (s <= DIGLING) ling(s); else if (s <= DRAKELING) farLing(s); else ringLing(s);
     for (Mesh& m : g_mesh) { m.radius = .01f; for (auto& v : m.v) m.radius = std::max(m.radius, len(v.p)), m.top = std::max(m.top, v.p.y), m.wide = std::max(m.wide, fabsf(v.p.x)); }
 }

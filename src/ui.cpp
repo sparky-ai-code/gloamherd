@@ -7,7 +7,7 @@ namespace {
 struct V { float p[4], c[4], x[4]; };
 struct Glyph { float u0, v0, u1, v1, w, h, ox, oy, adv; };
 std::vector<V> vs; Program pUi; GLuint vao, vbo, texFont, texMap; Glyph gl_[2][95]; int vw, vh;
-constexpr int MAP_PX = 384, ATLAS = 1024, EM = 48, UP = 3, PAD = 6;
+constexpr int MAP_PX = 768, ATLAS = 1024, EM = 48, UP = 3, PAD = 6;
 void quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, vec4 c, vec4 k) {
     auto a = [&](float px, float py, float u, float v) { vs.push_back({{px, py, u, v}, {c.x, c.y, c.z, c.w}, {k.x, k.y, k.z, k.w}}); };
     a(x, y, u0, v0); a(x + w, y, u1, v0); a(x + w, y + h, u1, v1); a(x, y, u0, v0); a(x + w, y + h, u1, v1); a(x, y + h, u0, v1);
@@ -37,7 +37,7 @@ void uiFlush() {
 void box(float x, float y, float w, float h, vec4 c, float r) { quad(x, y, w, h, 0, 0, 1, 1, c, {0, std::min(r, std::min(w, h) * .5f - .5f), w, h}); }
 void frame(float x, float y, float w, float h, vec4 c, float r) { quad(x, y, w, h, 0, 0, 1, 1, c, {4, r, w, h}); }
 void icon(int k, float x, float y, float s, vec4 t) { const float c = 1.f / ICON_COLS, u = (k % ICON_COLS) * c, v = (k / ICON_COLS) * c; quad(x, y, s, s, u, v + c, u + c, v, t, {2, 0, 0, 0}); }
-void mapQuad(float x, float y, float w, float h) { quad(x, y, w, h, 0, 0, 1, 1, {1, 1, 1, 1}, {3, 0, 1, 1}); }
+void mapQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1) { quad(x, y, w, h, u0, v0, u1, v1, {1, 1, 1, 1}, {3, 0, 1, 1}); }
 void tri(vec2 a, vec2 b, vec2 c, vec4 k) { for (vec2 q : {a, b, c}) vs.push_back({{q.x, q.y, .5f, .5f}, {k.x, k.y, k.z, k.w}, {0, 0, 100, 100}}); }
 float textW(const std::string& s, float size, Face f) { float w = 0; for (char c : s) if (c >= 32 && c < 127) w += gl_[f][c - 32].adv; return w * size / EM; }
 void text(const std::string& s, float x, float y, float size, vec4 c, Align a, Face f, bool outline) {
@@ -63,10 +63,21 @@ bool slider(const char* l, float x, float y, float w, float& v, float lo, float 
     text(l, x, y, 24, {.86f, .87f, .86f, 1}, LEFT, BODY, false); text(sh, x + w, y, 24, {.95f, .76f, .38f, 1}, RIGHT, BODY, false); float yy = y + 40, t = (v - lo) / (hi - lo); box(x, yy, w, 8, {.12f, .14f, .17f, 1}, 4); box(x, yy, std::max(8.f, w * t), 8, {.70f, .44f, .13f, 1}, 4); box(x + w * t - 11, yy - 7, 22, 22, {.95f, .88f, .74f, 1}, 11);
     if (g_mouse.down && hover(x - 14, yy - 16, w + 28, 40)) { v = lo + (hi - lo) * sat((g_mouse.x - x) / w); return true; } return false;
 }
+// The land itself never changes, so its picture is painted once; after that only the fog over it moves.
+static const std::vector<vec3>& mapPaint() {
+    static std::vector<vec3> px; if (!px.empty()) return px; px.resize(size_t(MAP_PX) * MAP_PX); std::vector<std::thread> th; const int nt = int(std::max(2u, std::thread::hardware_concurrency()));
+    for (int t = 0; t < nt; t++) th.emplace_back([t, nt] { for (int y = t; y < MAP_PX; y += nt) for (int x = 0; x < MAP_PX; x++) {
+        const float U = 2 * HALF_WORLD / MAP_PX, wx = (x + .5f) * U - HALF_WORLD, wz = (y + .5f) * U - HALF_WORLD, h = g_world.height(wx, wz); const int b = g_world.biome(wx, wz); vec3 c = mix(BI[b].ground, BI[b].grassB, std::min(1.f, BI[b].grass * .8f)) * 1.2f; if (b == HOLLOW) c = {.05f, .16f, .20f}; c = vec3{std::max(c.x, .045f), std::max(c.y, .045f), std::max(c.z, .05f)};
+        c *= .65f + .6f * sat(dot(g_world.normal(wx, wz), norm(vec3{-.5f, .7f, -.5f}))); if (g_world.path(wx, wz) > .5f) c = {.46f, .36f, .25f}; if (h < 0) c = mix(vec3{.09f, .24f, .28f}, vec3{.035f, .10f, .15f}, sat(-h / 7)); px[size_t(y) * MAP_PX + size_t(x)] = c; } });
+    for (auto& t : th) t.join();
+    for (auto& p : g_world.pools) { const float U = 2 * HALF_WORLD / MAP_PX; const vec3 c = p.kind == LAVA ? vec3{.95f, .32f, .05f} : p.kind == TOXIC ? vec3{.60f, .15f, .85f} : p.kind == ICE ? vec3{.30f, .62f, .85f} : p.kind == SYRUP ? vec3{.95f, .30f, .52f} : vec3{.24f, .15f, .06f};
+        for (int y = int((p.z - p.r + HALF_WORLD) / U); y <= int((p.z + p.r + HALF_WORLD) / U); y++) for (int x = int((p.x - p.r + HALF_WORLD) / U); x <= int((p.x + p.r + HALF_WORLD) / U); x++) if (x >= 0 && y >= 0 && x < MAP_PX && y < MAP_PX && hypotf(p.x - ((x + .5f) * U - HALF_WORLD), p.z - ((y + .5f) * U - HALF_WORLD)) < p.r) px[size_t(y) * MAP_PX + size_t(x)] = c; }
+    return px;
+}
 void updateMapTexture(Game& g) {
-    if (!g.mapDirty) return; g.mapDirty = false; static std::vector<uint8_t> px(MAP_PX * MAP_PX * 4);
+    if (!g.mapDirty) return; g.mapDirty = false; const auto& paint = mapPaint(); static std::vector<uint8_t> px(MAP_PX * MAP_PX * 4);
     for (int y = 0; y < MAP_PX; y++) for (int x = 0; x < MAP_PX; x++) {
-        const float U = 2 * HALF_WORLD / MAP_PX; float wx = (x + .5f) * U - HALF_WORLD, wz = (y + .5f) * U - HALF_WORLD, h = g_world.height(wx, wz); int b = g_world.biome(wx, wz); vec3 c = mix(BI[b].ground, BI[b].grassB, BI[b].grass * .8f) * 1.2f; if (b == HOLLOW) c = {.05f, .16f, .20f}; vec3 n = g_world.normal(wx, wz); c *= .65f + .6f * sat(dot(n, norm(vec3{-.5f, .7f, -.5f}))); if (g_world.path(wx, wz) > .5f) c = {.46f, .36f, .25f}; if (h < 0) c = mix(vec3{.09f, .24f, .28f}, vec3{.035f, .10f, .15f}, sat(-h / 7)); for (auto& p : g_world.pools) if (hypotf(p.x - wx, p.z - wz) < p.r) c = p.kind == LAVA ? vec3{.95f, .32f, .05f} : p.kind == TOXIC ? vec3{.60f, .15f, .85f} : p.kind == ICE ? vec3{.30f, .62f, .85f} : vec3{.24f, .15f, .06f};
+        const float U = 2 * HALF_WORLD / MAP_PX, wx = (x + .5f) * U - HALF_WORLD, wz = (y + .5f) * U - HALF_WORLD; vec3 c = paint[size_t(y) * MAP_PX + size_t(x)];
         auto F = [&](int i, int j) { i = std::clamp(i, 0, FOG_N - 1); j = std::clamp(j, 0, FOG_N - 1); return float(g.fog[size_t(j * FOG_N + i)]); }; float fx = (wx + HALF_WORLD) / FOG_CELL - .5f, fz = (wz + HALF_WORLD) / FOG_CELL - .5f; int i = int(floorf(fx)), j = int(floorf(fz)); fx -= i; fz -= j; float k = smooth(.25f, .75f, mix(mix(F(i, j), F(i + 1, j), fx), mix(F(i, j + 1), F(i + 1, j + 1), fx), fz)); vec3 un = vec3{.055f, .065f, .085f} * (.85f + .3f * vnoise(x * .15f, y * .15f)); c = mix(un, c, k); uint8_t* o = &px[size_t(y * MAP_PX + x) * 4]; o[0] = uint8_t(sqrtf(sat(c.x)) * 255); o[1] = uint8_t(sqrtf(sat(c.y)) * 255); o[2] = uint8_t(sqrtf(sat(c.z)) * 255); o[3] = 255; }
     bindTex(11, GL_TEXTURE_2D, texMap); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, MAP_PX, MAP_PX, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
 }

@@ -7,5 +7,5 @@ void audioShutdown();
 extern uint32_t g_ears; // who hears it: one bit per player, the first is this computer
 void sfx(Sfx s, float vol = 1, float pitch = 1);
 // Continuous beds: suction, wind, night crickets, sea, lava rumble, boss drums; each 0..1.
-struct Beds { float suck = 0, wind = 0, night = 0, sea = 0, rumble = 0, boss = 0, gloom = 0, master = 0; int scale = 0; };
+struct Beds { float suck = 0, wind = 0, night = 0, sea = 0, rumble = 0, boss = 0, gloom = 0, jet = 0, master = 0; int scale = 0; };
 void audioBeds(const Beds& b);

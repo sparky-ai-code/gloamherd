@@ -1,0 +1,24 @@
+new
+hour 13
+god 5
+keeper 4 9
+boss 24
+wait 3
+lookboss
+shot fight
+win
+wait 3
+keeper 4 9
+wait .3
+shot drop
+hour 23
+wait .5
+shot drop_night
+hour 14
+tp -104 -288 160 -5
+wait 1
+shot picked
+print relics shut
+grove 1 34
+wait 5
+shot grove_shut

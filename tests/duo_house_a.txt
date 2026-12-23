@@ -1,0 +1,26 @@
+me Ann 0
+hostworld new
+expect floors == 3
+hour 21
+coins 50000
+give food 0 6
+until players >= 2 25
+expect floors == 4
+expect homes == 1
+until stored >= 4 20
+storein 0 999
+until stacks >= 18 20
+tp 0 -15.5 180 0
+wait .3
+bed
+until inbed == 1 2
+until day >= 2 25
+expect inbed == 0
+expect floor == 1
+wait 6
+until players <= 1 30
+expect floors == 4
+save
+load
+expect floors == 4
+print stored stacks coins floor

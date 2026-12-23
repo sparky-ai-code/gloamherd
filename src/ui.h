@@ -11,7 +11,7 @@ void uiFlush();
 void box(float x, float y, float w, float h, vec4 c, float r = 10);
 void frame(float x, float y, float w, float h, vec4 c, float r = 10);
 void icon(int cell, float x, float y, float s, vec4 tint = {1, 1, 1, 1});
-void mapQuad(float x, float y, float w, float h);
+void mapQuad(float x, float y, float w, float h, float u0 = 0, float v0 = 0, float u1 = 1, float v1 = 1);
 float textW(const std::string& s, float size, Face f = BODY);
 void text(const std::string& s, float x, float y, float size, vec4 c, Align a = LEFT, Face f = BODY, bool outline = true);
 float wrapText(const std::string& s, float x, float y, float w, float size, vec4 c, Align a = LEFT);

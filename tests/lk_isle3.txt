@@ -1,0 +1,39 @@
+new
+hour 11
+god 3
+tp -840 -952 -146 2
+wait 0.6
+shot 18_0
+tp -823 -1104 -31 2
+wait 0.6
+shot 18_1
+tp -1410 -532 -146 2
+wait 0.6
+shot 19_0
+tp -1393 -684 -31 2
+wait 0.6
+shot 19_1
+tp -1470 258 -146 2
+wait 0.6
+shot 20_0
+tp -1453 106 -31 2
+wait 0.6
+shot 20_1
+tp -1200 948 -146 2
+wait 0.6
+shot 21_0
+tp -1183 796 -31 2
+wait 0.6
+shot 21_1
+tp -650 1238 -146 2
+wait 0.6
+shot 22_0
+tp -633 1086 -31 2
+wait 0.6
+shot 22_1
+tp 1662 -1564 -146 2
+wait 0.6
+shot 23_0
+tp 1679 -1716 -31 2
+wait 0.6
+shot 23_1

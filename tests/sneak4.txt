@@ -1,0 +1,4 @@
+# Nobody gets into a locked land without beating its keeper
+new
+shop 9
+sneak 4

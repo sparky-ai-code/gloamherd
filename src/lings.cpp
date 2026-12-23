@@ -12,7 +12,7 @@ int Game::owned(int sp) const { int n = 0; for (auto& l : lings) n += l.tame && 
 bool Game::isNight() const { return hour > 19.2f || hour < 5.6f; }
 bool Game::train(int sp) {
     if (guest()) return g_net.ask(C_TRAIN, sp);
-    if (level[sp] >= 3 || !met[sp]) return false; int c = trainCost(sp, level[sp]); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    if (level[sp] >= 3 || !met[sp]) return false; int c = trainPrice(sp); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
     coins -= c; level[sp]++; tot.trained++; sfx(S_UPGRADE); sfx(S_HAPPY, .6f); toast(std::string(SP[sp].name) + " learned " + GIFT[sp].lesson + " " + std::to_string(level[sp]));
     for (auto& l : lings) if (l.sp == sp && l.tame) l.happy = 4, l.sqv = 5, burst(l.p + vec3{0, .8f, 0}, PT_SPARK, 14, c4(GOLD), 4, .22f, 1, 3);
     return true;
@@ -25,7 +25,7 @@ vec3 Game::stageSpot(int i) const {
 }
 bool Game::combine(int i, int a, int b) {
     if (guest()) return g_net.ask(C_COMBINE, i, a, b);
-    int out = mixOf(a, b); if (out < 0 || owned(a) < 1 || owned(b) < 1) { sfx(S_ERROR); return false; } int c = mixCost(out);
+    int out = mixOf(a, b); if (out < 0 || owned(a) < 1 || owned(b) < 1) { sfx(S_ERROR); return false; } int c = mixPrice(out);
     if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
     // Take them from this pen first, then the bag, then any other pen.
     auto find = [&](int sp) -> Ling* { Ling* far_ = nullptr; for (auto& l : lings) if (l.tame && !l.dead && l.born <= 0 && l.sp == sp && l.pen >= 0) { if (l.pen == i) return &l; far_ = &l; } for (auto& s : bag) if (s.n > 0 && s.id == ItemId{K_LING, int8_t(sp)}) return nullptr; return far_; };
@@ -46,7 +46,7 @@ bool Game::breed(int i, int sp) {
     if (plot[i].type != P_PEN || grownIn(i, sp) < 2) { sfx(S_ERROR); say("It takes two grown ones in this pen"); return false; }
     for (auto& l : lings) if (l.pen == i && l.born > 0) { sfx(S_ERROR); say("One at a time"); return false; }
     if (penCount(i) >= penCap(i)) { sfx(S_ERROR); say("This pen is full"); return false; }
-    int c = breedCost(sp); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
+    int c = breedPrice(sp); if (coins < c) { sfx(S_ERROR); say("Not enough coins"); return false; }
     const Ling *a = nullptr, *b = nullptr; for (auto& l : lings) if (l.tame && !l.dead && l.born <= 0 && l.young <= 0 && l.pen == i && l.sp == sp) { if (!a || l.build > a->build) b = a, a = &l; else if (!b || l.build > b->build) b = &l; } // the two biggest
     // Like a combined creature it exists from the first moment, so a save in the middle cannot lose it.
     Ling l; l.bred = true; l.sp = l.mixA = l.mixB = sp; l.mom = a->seed; l.dad = b->seed; l.buildA = a->build; l.buildB = b->build; l.build = clampf((a->build + b->build) / 2 * R.f(.9f, 1.15f), .6f, 1.9f);
@@ -119,15 +119,15 @@ void Game::drawMix(Scene& s, const Ling& l) {
 static void dropRuby(Game& g, int sp, vec3 at) { Item it; it.id = {K_RUBY, int8_t(sp)}; it.p = at; float an = R.f(0, TAU); it.v = {cosf(an) * 1.6f, 4.5f, sinf(an) * 1.6f}; g.items.push_back(it); }
 
 void Game::updateLings(float dt) {
-    const bool night = isNight(); const float hungry = 1 / HUNGER_SECONDS / (bossDown[FROST] ? 1.5f : 1.f), quick = bossDown[VIOLET] ? 1.3f : 1.f;
-    PenMood mood[PLOTS]; rain = 0; trader = petal = tinker = 0; each([](Player& q) { q.lampNear = q.heal = 0; });
+    const bool night = isNight(); const float hungry = 1 / HUNGER_SECONDS / (relic[FROST] ? 1.5f : 1.f) / (relic[wardenOf(MIRROR)] ? 1.3f : 1.f) / (relic[SUGAR] ? 1.25f : 1.f), quick = (relic[VIOLET] ? 1.3f : 1.f) * (relic[DRAGON] ? 1.25f : 1.f);
+    PenMood mood[PLOTS]; bool kinds[SPECIES] = {}; rain = 0; trader = petal = tinker = 0; each([](Player& q) { q.lampNear = q.heal = 0; });
     for (auto& l : lings) if (l.pen >= 0 && !l.dead) {
-        PenMood& m = mood[l.pen]; if (l.sp == ROSLING) m.cheer += gift(ROSLING) / 100; if (l.sp == EMBLING) m.warm += gift(EMBLING) / 100; if (l.sp == ZOOMLING) m.race += gift(ZOOMLING) / 100; if (l.sp == SNOWLING) m.chill += gift(SNOWLING) / 100;
-        if (l.sp == SCARABLING) trader = gift(SCARABLING) / 100; if (l.sp == PETALING) petal = gift(PETALING) / 100; if (l.sp == COGLING) tinker = gift(COGLING) / 100;
-        if (l.sp == NIMBLING) rain += gift(NIMBLING) / 100; if (m.best < 0 || SP[l.sp].rubyValue > SP[m.best].rubyValue) m.best = l.sp;
+        PenMood& m = mood[l.pen]; const int G = gives(l.sp); const float g = gift(l.sp) / 100; if (G == ROSLING) m.cheer += g; if (G == EMBLING) m.warm += g; if (G == ZOOMLING) m.race += g; if (G == SNOWLING) m.chill += g; if (G == NIMBLING) rain += g;
+        if (!kinds[l.sp]) { kinds[l.sp] = true; if (G == SCARABLING) trader += g; if (G == PETALING) petal += g; if (G == COGLING) tinker += g; } // one of each kind is enough, but different kinds add up
+         if (m.best < 0 || SP[l.sp].rubyValue > SP[m.best].rubyValue) m.best = l.sp;
     }
-    rain = std::min(rain, 1.5f);
-    for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_PEN) { PenMood& m = mood[i]; m.cheer = std::min(m.cheer, .5f); m.warm = std::min(m.warm, .6f); m.race = std::min(m.race, .8f); m.chill = std::min(m.chill, 1.f); vec3 c = W.plot[i].c; for (auto& it : items) m.rubies += it.id.kind == K_RUBY && fabsf(it.p.x - c.x) < PEN_HALF && fabsf(it.p.z - c.z) < PEN_HALF; }
+    rain = std::min(rain, 1.5f); petal = std::min(petal, .8f);
+    for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_PEN) { PenMood& m = mood[i]; m.cheer = std::min(m.cheer, .6f); m.warm = std::min(m.warm, .8f); m.race = std::min(m.race, 1.f); m.chill = std::min(m.chill, 1.2f); vec3 c = W.plot[i].c; for (auto& it : items) m.rubies += it.id.kind == K_RUBY && fabsf(it.p.x - c.x) < PEN_HALF && fabsf(it.p.z - c.z) < PEN_HALF; }
 
     for (size_t a = 0; a < lings.size(); a++) {
         Ling& l = lings[a]; const SpeciesDef& S = SP[l.sp]; if (l.dead) continue; const float sz = l.size();
@@ -135,24 +135,25 @@ void Game::updateLings(float dt) {
         Player& N = nearest(l.p); listen(l.p); const vec3& p = N.p; vec3& v = N.v; bool& ground = N.ground; float &hp = N.hp, &hurt = N.hurt, &iframes = N.iframes, &fallV = N.fallV, &hintT = N.hintT; const Panel panel = N.panel; const vec3 pf = norm(vec3{v.x, 0, v.z}); const float ps = hypotf(v.x, v.z);
         float dp = dist2d(l.p, p); if (!l.tame && dp > 175) { l.dead = true; continue; }
         if (l.tame && l.pen < 0 && dp > 260) continue; // resting far away
-        const bool penned = l.pen >= 0; const PenMood pm = penned ? mood[l.pen] : PenMood(); const int lv = l.tame ? level[l.sp] : 0; const float power = GIFT[l.sp].val[lv];
+        const bool penned = l.pen >= 0; const PenMood pm = penned ? mood[l.pen] : PenMood(); const int lv = l.tame ? level[l.sp] : 0; const float power = GIFT[l.sp].val[lv]; const int G = gives(l.sp); // whose gift it has
+        float& gt = l.sp > DRAKELING ? l.work : l.act; bool& gf = l.sp > DRAKELING ? l.idle : l.fresh; l.work -= dt; // the outer ring keeps gifts and tricks apart
         if (l.born > 0) { if (l.bred) updateEgg(l, dt); else updateMix(l, dt); if (l.born > 0) continue; } l.young = std::max(0.f, l.young - dt);
         l.happy -= dt; l.sucked -= dt; l.startle -= dt; l.noPull -= dt; l.timer -= dt; l.act -= dt; l.order -= dt; l.blink -= dt; if (l.blink < -R.f(2, 6)) l.blink = .16f;
         l.fat = std::max(0.f, l.fat - dt * .02f);
-        const bool music = penned && plot[l.pen].up[PU_MUSIC]; const float appetite = l.sp == MUNCHLING ? 3.f : l.sp == SNOOZLING && l.tame ? 1 / power : 1.f;
+        const bool music = penned && plot[l.pen].up[PU_MUSIC]; const float appetite = G == MUNCHLING ? 3.f : G == SNOOZLING && l.tame ? 1 / power : 1.f;
         l.hunger = std::min(1.f, l.hunger + dt * hungry * appetite / (1 + pm.chill));
 
         // ---- Digesting and rubies
         // A meal keeps rubies coming until the creature is hungry again. In a pen full of rubies it waits until somebody picks them up.
         if (penned && l.digest < 0 && l.hunger < HUNGER_EAT) l.digest = RUBY_SECONDS;
         if (l.digest >= 0 && !(penned && pm.rubies >= PEN_FLOOR)) {
-            l.digest -= dt * quick * (1 + pm.warm) * (1 + pm.race) * (music ? 1.4f : 1) * (l.sp == MUNCHLING ? 2.f : 1);
+            l.digest -= dt * quick * (1 + pm.warm) * (1 + pm.race) * (music ? 1.4f : 1) * (G == MUNCHLING ? 2.f : 1);
             if (l.digest < 0) {
-                l.digest = -1; int n = l.sp == COMETLING && l.tame ? int(power) : 1; float extra = pm.cheer, own = 0; int out = l.sp;
-                if (l.sp == AMETHLING || l.sp == MUNCHLING) own = power / 100; if (l.sp == CONCHLING && dp > 9) own = power / 100; if ((l.sp == MOTHLING && night) || (l.sp == CACTLING && !night)) own = power / 100;
-                if (l.sp == MIMLING && pm.best >= 0 && R.f() < power / 100) out = pm.best;
-                if (penned) n += (R.f() < own) + (R.f() < extra);
-                if (penned && plot[l.pen].up[PU_TWIN]) n *= 2;
+                l.digest = -1; int n = G == COMETLING && l.tame ? int(power) : 1; float extra = pm.cheer, own = 0; int out = l.sp;
+                if (G == AMETHLING || G == MUNCHLING) own = power / 100; if (G == CONCHLING && dp > 9) own = power / 100; if ((G == MOTHLING && night) || (G == CACTLING && !night)) own = power / 100;
+                if (G == MIMLING && pm.best >= 0 && R.f() < power / 100) out = pm.best;
+                if (penned) n += int(own) + (R.f() < own - int(own)) + (R.f() < extra);
+                if (penned && plot[l.pen].up[PU_TWIN]) n *= 2; if (penned && relic[MIRROR]) for (int i = 0, m = n; i < m; i++) n += R.f() < .125f;
                 for (int i = 0; i < n; i++) dropRuby(*this, out, l.p + vec3{0, sz * .7f, 0});
                 l.sq = .65f; burst(l.p + vec3{0, .5f, 0}, PT_SPARK, 10, c4(bright(SP[out].rubyCol)), 3, .18f, .8f, 3); if (dp < 40) sfx(S_RUBY, .4f * (1 - dp / 40), .8f);
             }
@@ -164,7 +165,7 @@ void Game::updateLings(float dt) {
         if (l.sp == PEBBLING && food >= 0) { if (fd > 4) food = -1; else { auto& it = items[size_t(food)]; it.v = mix(it.v, norm(l.p + vec3{0, .4f, 0} - it.p) * 5, damp(8, dt)); } } // the food has to come to the rock
         if (food >= 0 && fd < sz * l.grow + .55f) {
             auto& it = items[size_t(food)]; it.dead = true; bool wasWild = !l.tame; l.tame = true; l.hunger = it.id.sp == STEW ? STEW_FULL : 0; l.happy = 4.5f; l.digest = 5; l.order = 0; l.sq = .6f; l.v = {0, 0, 0}; sfx(S_EAT, .8f, R.f(.9f, 1.15f) * (l.sp == MUNCHLING ? .7f : 1)); if (penned) tot.fedInPen++;
-            if (l.sp == PENGLING && penned && R.f() < power / 100) { Ling* f = nullptr; for (auto& o : lings) if (&o != &l && o.pen == l.pen && !o.dead && o.born <= 0 && o.hunger > .15f && (!f || o.hunger > f->hunger)) f = &o; if (f) f->hunger = 0, f->happy = 4, burst(f->p + vec3{0, 1, 0}, PT_HEART, 5, {.95f, .28f, .36f, .95f}, 1.6f, .2f, 1.3f, -1.2f, false), popup(f->p + vec3{0, 1.5f, 0}, "Shared!", {.7f, .88f, 1, 1}); }
+            if (G == PENGLING && penned && R.f() < power / 100) { Ling* f = nullptr; for (auto& o : lings) if (&o != &l && o.pen == l.pen && !o.dead && o.born <= 0 && o.hunger > .15f && (!f || o.hunger > f->hunger)) f = &o; if (f) f->hunger = 0, f->happy = 4, burst(f->p + vec3{0, 1, 0}, PT_HEART, 5, {.95f, .28f, .36f, .95f}, 1.6f, .2f, 1.3f, -1.2f, false), popup(f->p + vec3{0, 1.5f, 0}, "Shared!", {.7f, .88f, 1, 1}); }
             if (l.sp == MUNCHLING) l.fat = std::min(.7f, l.fat + .14f);
             burst(l.p + vec3{0, sz, 0}, PT_HEART, wasWild ? 9 : 4, {.95f, .28f, .36f, .95f}, 2.2f, .24f, 1.5f, -1.2f, false); burst(it.p, PT_GLOW, 6, c4(FD[it.id.sp].col, .8f), 2.5f, .12f, .5f, 4); food = -1;
             if (wasWild) { tot.tamed++; sfx(S_HAPPY, .9f); popup(l.p + vec3{0, 1.4f, 0}, "Tamed!", {1, .75f, .8f, 1}); if (!met[l.sp]) { met[l.sp] = true; toast(std::string("New friend: ") + S.name + ", " + GIFT[l.sp].nick); } }
@@ -172,27 +173,28 @@ void Game::updateLings(float dt) {
 
         // ---- Gifts that work all the time
         const float gx = sz * l.grow; float wantGrow = 1 + l.fat, wantFlat = 1; const vec3 home = penned ? W.plot[l.pen].c : p;
-        if (l.tame) switch (l.sp) {
+        if (l.tame) switch (G) {
         case DEWLING: if (dp < 5) N.heal += power; break;
-        case NIMBLING: if (penned && dp < 45 && R.f() < dt * 9) emit({l.p + vec3{R.f(-.4f, .4f), .1f, R.f(-.4f, .4f)}, {0, -5, 0}, .32f, .32f, .22f, .22f, {.55f, .75f, 1.f, .55f}, PT_STREAK, 0, 0, true}); break;
-        case PEBBLING: if (penned && l.act <= 0) { l.act = power; if (pm.rubies < 14) { dropRuby(*this, PEBBLING, l.p + vec3{0, sz * .8f, 0}); l.sq = .8f; if (dp < 40) sfx(S_RUBY, .3f * (1 - dp / 40), .6f); burst(l.p + vec3{0, .7f, 0}, PT_PETAL, 8, {.35f, .6f, .2f, 1}, 2, .1f, .9f, 4, false); } } break;
+        case DIGLING: if (l.sp != DIGLING && penned && gt <= 0) { if (gf) gf = false, gt = R.f(4, 24); else { gt = R.f(20, 28); earn(int(power)); popup(l.p + vec3{0, 1.6f, 0}, "+" + std::to_string(int(power)), c4(GOLD)); l.sqv = 5; if (dp < 40) sfx(S_COIN, .4f * (1 - dp / 40)); } } break;
+        case NIMBLING: if (l.sp == NIMBLING && penned && dp < 45 && R.f() < dt * 9) emit({l.p + vec3{R.f(-.4f, .4f), .1f, R.f(-.4f, .4f)}, {0, -5, 0}, .32f, .32f, .22f, .22f, {.55f, .75f, 1.f, .55f}, PT_STREAK, 0, 0, true}); break;
+        case PEBBLING: if (penned && gt <= 0) { gt = power; if (pm.rubies < 14) { dropRuby(*this, l.sp, l.p + vec3{0, sz * .8f, 0}); l.sq = .8f; if (dp < 40) sfx(S_RUBY, .3f * (1 - dp / 40), .6f); burst(l.p + vec3{0, .7f, 0}, PT_PETAL, 8, {.35f, .6f, .2f, 1}, 2, .1f, .9f, 4, false); } } break;
         case MAGLING: if (!(penned && plot[l.pen].up[PU_COLLECT])) for (auto& it : items) if (!it.dead && it.id.kind == K_RUBY && it.age > .8f && !pulled(it.p)) { vec3 k = l.p - it.p; k.y = 0; float d = len(k); if (d > gx + .5f && d < power) { it.v.x = mix(it.v.x, k.x / d * 5, damp(5, dt)); it.v.z = mix(it.v.z, k.z / d * 5, damp(5, dt)); if (R.f() < dt * 3) burst(it.p, PT_GLOW, 1, {.7f, .8f, 1, .6f}, .5f, .12f, .4f); } } break;
         case LUMLING: if (dp < power) N.lampNear = 1; break;
-        case BUZZLING: if (penned && l.act <= 0) { l.act = power; Plant* q = nullptr; int k = 0, c = 0; for (auto& pl : W.plants) if (pl.plot >= 0 && pl.growth >= 1) for (int i = 0; i < pl.count; i++) if (pl.ripe[i] < 1 && R.i(++c) == 0) q = &pl, k = i; if (q) { q->ripe[k] = 1; burst(q->p + vec3{0, 1.6f, 0}, PT_SPARK, 9, {1, .82f, .3f, 1}, 2, .2f, .9f, 2); } } break;
+        case BUZZLING: if (penned && gt <= 0) { gt = power; Plant* q = nullptr; int k = 0, c = 0; for (auto& pl : W.plants) if (pl.plot >= 0 && pl.growth >= 1) for (int i = 0; i < pl.count; i++) if (pl.ripe[i] < 1 && R.i(++c) == 0) q = &pl, k = i; if (q) { q->ripe[k] = 1; burst(q->p + vec3{0, 1.6f, 0}, PT_SPARK, 9, {1, .82f, .3f, 1}, 2, .2f, .9f, 2); } } break;
         case CROAKLING: if (l.act <= 0) { if (l.fresh) l.fresh = false, l.act = R.f(20, 60); else if (l.hunger > .2f) { l.act = power; l.hunger = 0; l.happy = 3; l.v.y = 8; l.ground = false; popup(l.p + vec3{0, 1.5f, 0}, "Slurp!", {.7f, 1, .4f, 1}); if (dp < 40) sfx(S_EAT, .6f * (1 - dp / 40), 1.2f); } } break;
-        case BOGLING: if (penned && l.act <= 0) { if (l.fresh) l.fresh = false, l.act = R.f(10, power); else { l.act = power; int m = R.i(MATERIALS); if (shed[m] < 999) shed[m]++; l.sq = 1.5f; popup(l.p + vec3{0, 1.6f, 0}, std::string("+1 ") + MAT[m].name, c4(bright(MAT[m].col))); burst(l.p + vec3{0, .4f, 0}, PT_PETAL, 12, {.30f, .20f, .10f, 1}, 3, .14f, .8f, 7, false); if (dp < 40) sfx(S_POP, .5f * (1 - dp / 40), .55f); } } break;
-        case DRAKELING: if (dp < 45 && R.f() < dt * 5) burst(l.p + vec3{sinf(l.yaw) * -1.1f * gx, .8f * gx, cosf(l.yaw) * -1.1f * gx}, PT_GLOW, 1, {1, .48f, .10f, .8f}, .5f, .12f, .6f, -1.5f); break;
+        case BOGLING: if (penned && gt <= 0) { if (gf) gf = false, gt = R.f(10, power); else { gt = power; int m = R.i(MATERIALS); if (shed[m] < 999) shed[m]++; l.sq = 1.5f; popup(l.p + vec3{0, 1.6f, 0}, std::string("+1 ") + MAT[m].name, c4(bright(MAT[m].col))); burst(l.p + vec3{0, .4f, 0}, PT_PETAL, 12, {.30f, .20f, .10f, 1}, 3, .14f, .8f, 7, false); if (dp < 40) sfx(S_POP, .5f * (1 - dp / 40), .55f); } } break;
+        case DRAKELING: if (l.sp == DRAKELING && dp < 45 && R.f() < dt * 5) burst(l.p + vec3{sinf(l.yaw) * -1.1f * gx, .8f * gx, cosf(l.yaw) * -1.1f * gx}, PT_GLOW, 1, {1, .48f, .10f, .8f}, .5f, .12f, .6f, -1.5f); break;
         case ZAPLING: case GRUMPLING: break;
         default: break;
         }
         // ---- Fighters look for trouble
         Foe* foe = nullptr; bool atBoss = false; vec3 target{};
-        if (l.tame && (l.sp == GRUMPLING || l.sp == ZAPLING || l.sp == DRAKELING) && l.sucked <= 0 && !penned) {
-            float bd = l.sp == GRUMPLING ? 15.f : 20.f; for (auto& f : foes) { float d = len(f.p - l.p); if (!f.dead && f.hp > 0 && f.fade >= 1 && d < bd) bd = d, foe = &f; }
+        if (l.tame && (G == GRUMPLING || G == ZAPLING || G == DRAKELING) && l.sucked <= 0 && !penned) {
+            float bd = G == GRUMPLING ? 15.f : 20.f; for (auto& f : foes) { float d = len(f.p - l.p); if (!f.dead && f.hp > 0 && f.fade >= 1 && d < bd) bd = d, foe = &f; }
             if (foe) target = foe->p + vec3{0, .7f, 0}; else if (boss.on && boss.hp > 0 && dist2d(boss.p, l.p) < 34) atBoss = true, target = boss.p + vec3{0, BOSS[boss.biome].size * .5f, 0};
-            if ((foe || atBoss) && l.sp == ZAPLING && l.act <= 0) { l.act = 1.5f; vec3 o = l.p + vec3{0, sz, 0}; shots.push_back({o, norm(target - o) * 34, .22f, power, 1.4f, false, {1.f, .92f, .35f}}); l.sq = .7f; l.yaw = atan2f(target.x - l.p.x, target.z - l.p.z); sfx(S_ZAP, .4f * sat(1 - dp / 45), 1.5f); }
-            if ((foe || atBoss) && l.sp == DRAKELING && l.act <= 0) { l.act = 1.9f; vec3 o = l.p + vec3{sinf(l.yaw) * gx * .7f, gx * .5f, cosf(l.yaw) * gx * .7f}, d = norm(target - o); for (int k = -1; k <= 1; k++) { float a = atan2f(d.x, d.z) + k * .12f, h = hypotf(d.x, d.z); shots.push_back({o, vec3{sinf(a) * h, d.y, cosf(a) * h} * 26, .26f, power / 2, 1.1f, false, {1.f, .45f, .08f}}); } l.sq = .7f; l.yaw = atan2f(target.x - l.p.x, target.z - l.p.z); sfx(S_ROAR, .25f * sat(1 - dp / 45), 2.4f); burst(o, PT_GLOW, 8, {1, .5f, .1f, .9f}, 3, .2f, .4f); }
-            if ((foe || atBoss) && l.sp == GRUMPLING) { float reach_ = gx + (atBoss ? BOSS[boss.biome].size * .75f : .75f); if (dist2d(l.p, target) < reach_ && l.act <= 0) { l.act = .9f; vec3 k = norm(vec3{target.x - l.p.x, 0, target.z - l.p.z}); if (atBoss) hurtBoss(power, target - k * (BOSS[boss.biome].size * .5f)); else { foe->hp -= power; foe->flash = .14f; foe->v = k * 8 + vec3{0, 4, 0}; foe->ground = false; popup(foe->p + vec3{0, 1.7f, 0}, std::to_string(int(power)), {1, .5f, .4f, 1}); } l.v = k * -5 + vec3{0, 4, 0}; l.ground = false; l.timer = .5f; sfx(S_HIT, .8f, .7f); burst(target, PT_SPARK, 10, {1, .4f, .3f, 1}, 5, .22f, .5f, 4); } }
+            if ((foe || atBoss) && G == ZAPLING && gt <= 0) { gt = 1.5f; vec3 o = l.p + vec3{0, sz, 0}; const bool snow = l.sp == YETILING, star = l.sp == NINJALING; shots.push_back({o, norm(target - o) * 34, snow ? .42f : .22f, power, 1.4f, false, snow ? vec3{.75f, .90f, 1.f} : star ? vec3{.95f, .30f, .34f} : vec3{1.f, .92f, .35f}}); l.sq = .7f; l.yaw = atan2f(target.x - l.p.x, target.z - l.p.z); sfx(S_ZAP, .4f * sat(1 - dp / 45), 1.5f); }
+            if ((foe || atBoss) && G == DRAKELING && gt <= 0) { gt = 1.9f; vec3 o = l.p + vec3{sinf(l.yaw) * gx * .7f, gx * .5f, cosf(l.yaw) * gx * .7f}, d = norm(target - o); for (int k = -1; k <= 1; k++) { float a = atan2f(d.x, d.z) + k * .12f, h = hypotf(d.x, d.z); shots.push_back({o, vec3{sinf(a) * h, d.y, cosf(a) * h} * 26, .26f, power / 2, 1.1f, false, {1.f, .45f, .08f}}); } l.sq = .7f; l.yaw = atan2f(target.x - l.p.x, target.z - l.p.z); sfx(S_ROAR, .25f * sat(1 - dp / 45), 2.4f); burst(o, PT_GLOW, 8, {1, .5f, .1f, .9f}, 3, .2f, .4f); }
+            if ((foe || atBoss) && G == GRUMPLING) { float reach_ = gx + (atBoss ? BOSS[boss.biome].size * .75f : .75f); if (dist2d(l.p, target) < reach_ && gt <= 0) { gt = .9f; vec3 k = norm(vec3{target.x - l.p.x, 0, target.z - l.p.z}); if (atBoss) hurtBoss(power, target - k * (BOSS[boss.biome].size * .5f)); else { foe->hp -= power; foe->flash = .14f; foe->v = k * 8 + vec3{0, 4, 0}; foe->ground = false; popup(foe->p + vec3{0, 1.7f, 0}, std::to_string(int(power)), {1, .5f, .4f, 1}); } l.v = k * -5 + vec3{0, 4, 0}; l.ground = false; l.timer = .5f; sfx(S_HIT, .8f, .7f); burst(target, PT_SPARK, 10, {1, .4f, .3f, 1}, 5, .22f, .5f, 4); } }
         }
 
         // ---- Moving about
@@ -205,11 +207,61 @@ void Game::updateLings(float dt) {
             if (l.timer > 0 || !(l.ground || flies)) return;
             if (food >= 0) hop(items[size_t(food)].p - l.p, 1.1f * pep), l.timer = .35f;
             else if (l.startle > 0) hop(l.p - p, 1.2f), l.timer = R.f(.3f, .5f);
-            else if (foe || atBoss) hop(target - l.p, l.sp == GRUMPLING ? 2.6f : dist2d(target, l.p) > 11 ? 1.6f : .4f), l.timer = .3f;
+            else if (foe || atBoss) hop(target - l.p, G == GRUMPLING ? 2.6f : dist2d(target, l.p) > 11 ? 1.6f : .4f), l.timer = .3f;
             else if (l.tame && !penned && dp > 3.5f && dp < 42 && panel != PANEL_DEAD) hop(p - l.p, 1.15f + clampf((dp - 5) * .16f, 0, 2.1f)), l.timer = R.f(.3f, .5f); // keeps up on trips
             else hop(wander(), R.f(.5f, 1) * pep), l.timer = R.f(lo, hi);
         };
+        // Helpers for the outer ring: a path through the air around home, a puff of colour, and a clock of its own that says when it is time for a trick.
+        auto fly_ = [&](vec3 at, float high, float k) { vec3 d = at - l.p; d.y = 0; look = false; hover_ = high; glide(d, k, 6); };
+        auto trail = [&](float rate, vec4 c, float size, float life, float grav, int type = PT_GLOW) { if (dp < 70 && R.f() < dt * rate) emit({l.p + vec3{R.f(-.25f, .25f) * gx, R.f(.2f, .9f) * gx, R.f(-.25f, .25f) * gx}, vec3{R.f(-.4f, .4f), R.f(0, .5f), R.f(-.4f, .4f)}, life, life, size, size * .3f, c, type, grav, R.f(-1, 1), type != PT_PETAL && type != PT_HEART}); };
+        const float clock_ = time + l.seed * 40; const bool calm = food < 0 && l.startle <= 0 && !foe && !atBoss, near_you = penned || dp < 6; // near_you: no need to catch up
+        auto trick = [&](float every, float lasts) { const float t = fmodf(clock_, every); return calm && near_you && t < lasts ? t / lasts : -1.f; };
+        static const vec4 RAINBOW[6] = {{1, .30f, .34f, .9f}, {1, .62f, .20f, .9f}, {1, .92f, .34f, .9f}, {.36f, .95f, .46f, .9f}, {.34f, .66f, 1, .9f}, {.76f, .42f, 1, .9f}};
+        auto ears = [&](Sfx s, float vol, float pitch) { if (dp < 40) sfx(s, vol * (1 - dp / 40), pitch); };
         if (l.sucked <= 0) switch (l.sp) {
+        case STARFLING: daily(1.2f, 3.2f, 1); if (float t = trick(9, 2.4f); t >= 0) { look = false; l.yaw += dt * (6 + 16 * sinf(t * PI)); wantFlat = 1.15f; if (l.ground && R.f() < dt * 3) l.v.y = 2.4f, l.ground = false; trail(5, {1, .72f, .40f, 1}, .16f, .8f, 1, PT_SPARK); } else if (t = trick(9, 3.6f); t >= 0) { look = false; l.yaw += dt * 2.5f * sinf(time * 9); } break; // and dizzy afterwards
+        case JELLYLING: { const float beat = sinf(clock_ * 2.1f); hover_ = 1.2f + .45f * beat; daily(1.4f, 3.4f, .8f); l.sqv += beat * 22 * dt; if (night) trail(3, {.70f, .56f, 1, .7f}, .12f, 1.4f, .2f); break; }
+        case GUMLING: daily(1, 2.6f, 1.1f); if (l.ground && calm && R.f() < dt * .7f) l.sqv = -7; if (trick(8, 1) >= 0) l.sq += .24f * sinf(time * 26) * dt * 8; break;
+        case CUPLING: daily(1.8f, 4.2f, .8f); if (trick(10, 1.5f) >= 0) { look = false; l.yaw += dt * 5; trail(16, RAINBOW[R.i(6)], .10f, 1.1f, 4, PT_PETAL); } break;
+        case MANELING: daily(1.4f, 3.6f, 1.1f); if (l.act <= 0 && calm && l.ground && near_you) { l.act = R.f(10, 18); if (l.fresh) { l.fresh = false; break; } l.sq = 1.5f; l.timer = 1.4f; ears(S_ROAR, .30f, 2.f); burst(l.p + vec3{0, gx * .8f, 0}, PT_RING, 2, {1, .74f, .28f, .7f}, 2, 1.1f, .6f); if (penned) for (auto& o : lings) if (&o != &l && o.pen == l.pen && o.born <= 0 && o.ground && !SP[o.sp].floats && o.sp != PEBBLING) o.v.y = R.f(3, 5), o.ground = false, o.timer = std::max(o.timer, .5f); } break;
+        case STRETCHLING: daily(1.8f, 4.4f, .9f); if (float t = trick(9, 3); t >= 0) { wantFlat = 1 + 1.15f * smooth(0, .25f, t) * smooth(1, .8f, t); l.v.x = l.v.z = 0; } break;
+        case MONKLING: if (l.ground && l.timer <= 0) { const bool go = !penned && l.tame && dp > 5; hop(food >= 0 ? items[size_t(food)].p - l.p : go ? p - l.p : wander(), food >= 0 ? 1.1f : go ? 1.9f : .8f, food >= 0 ? 0 : 8.2f + lv + R.f(0, 1.2f)); l.timer = food >= 0 ? .3f : R.f(.7f, 1.8f); l.air = food < 0; ears(S_JUMP, .25f, 1.7f); } if (!l.ground && l.air) l.yaw += dt * 13, look = false; break;
+        case SQUAWKLING: if (l.tame && calm) { const float t = clock_ * 1.3f; fly_(home + vec3{cosf(t) * 4.6f, 0, sinf(t) * 4.6f}, 2.1f + .5f * sinf(t * 2.3f), 3.2f); trail(1.2f, {1, .24f, .20f, 1}, .13f, 1.6f, .8f, PT_PETAL); if (R.f() < dt * .25f) ears(S_CHIRP, .35f, R.f(1.5f, 2.f)); } else daily(.8f, 2.2f, 1.2f), hover_ = 1.5f; break;
+        case REXLING: if (l.ground && l.timer <= 0) { daily(1.1f, 2.6f, .9f); if (!l.ground) l.v.y = std::max(l.v.y, 4.6f), l.air = true; } break;
+        case BONELING: if (float t = trick(13, 2.2f); t >= 0) { look = false; wantFlat = .20f; l.v.x = l.v.z = 0; l.blink = .16f; if (l.fresh) l.fresh = false, ears(S_CLANG, .16f, 2.2f), burst(l.p + vec3{0, .2f, 0}, PT_PETAL, 9, {.95f, .92f, .82f, 1}, 2.6f, .12f, .8f, 8, false); if (t > .92f) l.sqv = 6; } else l.fresh = true, daily(1, 2.8f, 1.1f); break;
+        case MAGMALING: daily(2.2f, 5, .7f); wantGrow *= 1 + .035f * sinf(clock_ * 1.8f); trail(3, {1, .40f, .06f, .9f}, .12f, 1, -1.4f); if (trick(11, .9f) >= 0) trail(40, {1, .50f, .10f, .95f}, .16f, 1.1f, 3); break;
+        case PHOENLING: if (l.tame && calm) { const float t = clock_ * 1.05f; fly_(home + vec3{sinf(t) * 4.8f, 0, sinf(t * 2) * 2.8f}, 2.7f + .9f * cosf(t * 1.6f), 3); } else daily(1, 2.4f, 1.3f), hover_ = 1.3f; trail(18, R.f() < .5f ? vec4{1, .58f, .12f, .9f} : vec4{1, .30f, .08f, .9f}, .18f, .8f, -.6f); break;
+        case MOONLING: if (l.tame && calm) { const float t = clock_ * .42f; fly_(home + vec3{cosf(t) * 4.2f, 0, sinf(t) * 4.2f}, 2.4f, 2); } else daily(1.6f, 3.8f, .8f), hover_ = 1.4f; trail(1.5f, {.90f, .92f, 1, .8f}, .10f, 1.8f, 0, PT_SPARK); break;
+        case MARTLING: case PRISMLING: case VOIDLING: {
+            const vec4 c = l.sp == MARTLING ? vec4{.40f, 1, .46f, .9f} : l.sp == PRISMLING ? RAINBOW[R.i(6)] : vec4{.42f, .10f, .80f, .9f}; if (l.sp == VOIDLING) hover_ = .9f, trail(6, {.36f, .08f, .62f, .8f}, .2f, 1, -.3f); if (l.sp == PRISMLING && !night) trail(2, c, .10f, .9f, .4f, PT_SPARK);
+            if (l.timer <= 0 && (l.ground || flies) && calm && R.f() < .45f) { vec3 q = l.sp == MARTLING && dp < 7 ? p * 2.f - l.p : l.p + norm(wander()) * R.f(2.5f, 5); if (!penned && l.tame && dp > 5) q = p + norm(l.p - p) * 2.6f; if (penned) { float h = PEN_HALF - 1; q.x = home.x + clampf(q.x - home.x, -h, h); q.z = home.z + clampf(q.z - home.z, -h, h); } q.y = W.height(q.x, q.z) + (flies ? hover_ : 0);
+                if (q.y > -.3f) { burst(l.p + vec3{0, .5f, 0}, PT_GLOW, 12, c, 3, .2f, .5f); l.p = q; l.v = {0, 1.5f, 0}; l.ground = false; l.sq = 1.5f; burst(q + vec3{0, .5f, 0}, PT_SPARK, 10, c, 3, .22f, .7f); ears(S_ZAP, .14f, l.sp == VOIDLING ? .9f : 2.3f); } l.timer = R.f(1.6f, 3.6f); } else daily(1.4f, 3.4f, 1); break; }
+        case YETILING: if (l.ground && l.timer <= 0) { daily(2, 4.6f, .8f); if (!l.ground) l.air = true; } if (dp < 40) trail(2, {.86f, .95f, 1, .8f}, .07f, 1.4f, .5f); break;
+        case AUROLING: { const float t = clock_ * .8f; if (l.tame && calm) fly_(home + vec3{sinf(t) * 4.6f, 0, sinf(t * 2) * 2.4f}, 2.f + .5f * sinf(t * 3), 2.6f); else daily(1.2f, 3, 1), hover_ = 1.4f; trail(20, fmodf(clock_, 5.f) < 2.5f ? vec4{.24f, 1, .62f, .55f} : vec4{.66f, .38f, 1, .55f}, .26f, 1.5f, -.1f); break; }
+        case BOOLING: { hover_ = .9f; const float t = trick(10, 2); if (t >= 0) { look = false; wantGrow = .02f; l.v.x = l.v.z = 0; l.dig = true; } else { daily(1.3f, 3.2f, .9f); if (l.dig) { l.dig = false; vec3 q = penned ? home + vec3{R.f(-5, 5), 0, R.f(-5, 5)} : l.p + vec3{R.f(-3, 3), 0, R.f(-3, 3)}; if (dp < 9 && penned == (fabsf(p.x - home.x) < PEN_HALF && fabsf(p.z - home.z) < PEN_HALF)) q = p + N.aim() * 1.7f; q.y = std::max(W.height(q.x, q.z), 0.f) + .9f; l.p = q; l.sq = 1.5f; burst(q, PT_SMOKE, 8, {.86f, .88f, 1, .5f}, 2, .7f, .7f, -.3f, false); if (dp < 12) popup(q + vec3{0, .9f, 0}, "Boo!", {.88f, .88f, 1, 1}), ears(S_CHIRP, .5f, .55f); } } break; }
+        case PUMPLING: daily(1.4f, 3.8f, .9f); if (trick(7, 1.4f) >= 0) l.yaw += sinf(time * 15) * dt * 7, look = false; if (night || l.happy > 0) trail(4, {1, .62f, .14f, .8f}, .12f, .8f, -1); break;
+        case BOLTLING: if (calm && near_you) { look = false; const float t = fmodf(clock_, 3.2f), to = floorf(clock_ / 3.2f) * 1.5708f * (l.seed < .5f ? 1 : -1); if (t < .7f) { l.yaw += clampf(wrapAngle(to - l.yaw), -4 * dt, 4 * dt); l.v.x = l.v.z = 0; if (t < dt) ears(S_CLICK, .5f, .7f); } else if (t < 2.4f) l.v.x = sinf(l.yaw) * 1.9f, l.v.z = cosf(l.yaw) * 1.9f; if (R.f() < dt * .12f) popup(l.p + vec3{0, 1.4f, 0}, R.f() < .5f ? "Beep" : "Boop", {.7f, .92f, 1, 1}), ears(S_SPARK, .22f, 2.f); } else daily(.5f, 1.2f, 1.1f); break;
+        case TICKLING: daily(2, 4, .8f); if (calm && l.ground && near_you) { look = false; const bool tick = fmodf(clock_, 1.f) < .5f; const float to = l.act + (tick ? .35f : -.35f); if (l.fresh) l.fresh = false, l.act = l.yaw; l.act += dt; l.yaw += wrapAngle(to - l.yaw) * damp(16, dt); if (fmodf(clock_, .5f) < dt) l.sqv += 2.5f, ears(S_CLICK, .16f, tick ? 1.6f : 1.2f); if (!l.ground || l.timer <= .1f) l.fresh = true; } break;
+        case FOXLING: { const vec3 k = l.p - p; const bool seen_ = dp > .1f && dot(norm(vec3{k.x, 0, k.z}), yawDir(N.yaw)) > .72f; if (calm && dp < 11 && l.tame) { if (seen_ && dp < 8) { wantFlat = .55f; look = false; l.v.x = l.v.z = 0; } else if (dp > 2.2f && l.ground && l.timer <= 0) hop(p - l.p, .75f, 2.2f), l.timer = R.f(.3f, .6f); } else daily(1, 2.6f, 1.3f); break; }
+        case HEDGELING: if (dp < 4.2f && calm && ps > .5f) { look = false; wantFlat = .74f; wantGrow = .92f; l.blink = .16f; glide(norm(vec3{l.p.x - p.x, 0, l.p.z - p.z}), 4.4f, 5); if (R.f() < dt * 9) burst(l.p + vec3{0, .1f, 0}, PT_SMOKE, 1, DUST, .8f, .3f, .5f, -.3f, false); } else daily(1.1f, 3, 1); break;
+        case PANDALING: if (float t = trick(12, 2); t >= 0) { look = false; wantFlat = .88f; l.yaw += dt * 7; const float a = floorf(clock_ / 12) * 2.4f; glide({sinf(a), 0, cosf(a)}, 2.6f, 5); l.yaw += dt * 5; } else if (trick(12, 5.5f) >= 0) l.v.x = l.v.z = 0, wantFlat = .92f; else daily(1.8f, 4.4f, .8f); break;
+        case KOILING: { const float t = clock_ * .55f; if (l.tame && calm) { fly_(home + vec3{sinf(t) * 4.7f, 0, sinf(t * 2) * 2.6f}, 1.2f + .4f * sinf(t * 2.6f), 2.2f); l.yaw += sinf(time * 7 + l.seed * 9) * dt * 3.2f; } else daily(1.2f, 3, 1), hover_ = 1; trail(2.2f, {.62f, .92f, .96f, .7f}, .13f, 1.3f, -.8f, PT_RING); break; }
+        case FLAMLING: daily(4, 9, .8f); if (calm && l.ground && near_you) wantFlat = 1.10f; break;
+        case KINGLING: daily(2.4f, 5.5f, .7f); if (l.act <= 0) { l.act = R.f(9, 15); if (l.fresh) l.fresh = false; else if (penned && calm) { l.timer = 1.6f; l.sq = 1.3f; ears(S_BELL, .16f, 1.9f); burst(l.p + vec3{0, 1.3f * gx, 0}, PT_SPARK, 8, c4(GOLD), 2, .2f, .9f, 2); for (auto& o : lings) if (&o != &l && o.pen == l.pen && o.born <= 0 && !o.dead) o.sqv = -8, o.sq = .72f, o.timer = std::max(o.timer, 1.2f), o.yaw = atan2f(l.p.x - o.p.x, l.p.z - o.p.z); } } break; // everybody bows
+        case PIRATELING: { look = false; if (trick(8, 1.6f) >= 0) { l.v.x = l.v.z = 0; l.sqv += sinf(time * 14) * 20 * dt; if (dp < 45 && R.f() < dt * 12) burst(l.p + vec3{0, .1f, 0}, PT_PETAL, 1, DUST, 2.4f, .12f, .7f, 7, false); break; } if (food >= 0) { glide(norm(items[size_t(food)].p - l.p), 6, 9); break; } vec3 d = l.p - home; d.y = 0; const float r0 = penned ? PEN_HALF - 2.f : 4, r_ = len(d); if (!penned && r_ > 9) glide(norm(home - l.p), 9.5f, 6); else { d = r_ > .1f ? d * (1 / r_) : vec3{1, 0, 0}; glide(norm(vec3{d.z, 0, -d.x} + d * clampf((r0 - r_) * .8f, -1, 1)), 4.6f, 6); } if (l.ground && fmodf(time * 2.4f + l.seed, 1.f) < dt * 2.4f) l.v.y = 2.4f, l.ground = false; break; }
+        case WIZLING: hover_ = 1.05f; daily(1.6f, 3.8f, .8f); if (float t = trick(6, 1.3f); t >= 0) { look = false; l.yaw += dt * 9 * t; trail(26, {.72f, .50f, 1, .95f}, .16f, .9f, -1, PT_SPARK); } break;
+        case KNIGHTLING: daily(1.2f, 2.8f, 1.2f); if (l.ground && R.f() < dt * .3f) trail(60, {1, 1, 1, 1}, .22f, .4f, 0, PT_SPARK); break;
+        case NINJALING: if (calm && near_you && l.ground && l.timer <= 0) { const vec3 to = norm(wander()); l.yaw = atan2f(to.x, to.z); l.v = {to.x * 17, 2.2f, to.z * 17}; l.ground = false; l.timer = R.f(2.2f, 4.6f); burst(l.p + vec3{0, .4f, 0}, PT_SMOKE, 9, {.10f, .10f, .15f, .75f}, 2, .8f, .7f, -.2f, false); ears(S_JUMP, .2f, 2.2f); } else if (!calm || !near_you) daily(.5f, 1.2f, 1.6f); else if (l.ground) look = false; break;
+        case CHEFLING: daily(1.4f, 3.2f, .9f); if (trick(5, 2) >= 0) { look = false; l.yaw += sinf(time * 8) * dt * 5; trail(5, {.95f, .92f, .88f, .5f}, .30f, 1.4f, -1.2f, PT_SMOKE); } break;
+        case ASTROLING: hover_ = 1.5f + .7f * sinf(clock_ * .7f); daily(2, 4.4f, .9f); trail(9, {1, .62f, .18f, .85f}, .13f, .35f, 5); break;
+        case ANGELING: hover_ = 1.5f; daily(1.6f, 3.6f, .9f); trail(3, {1, .96f, .70f, .9f}, .12f, 1.6f, .2f, PT_SPARK); break;
+        case IMPLING: daily(.3f, 1, 1.2f); trail(4, {1, .32f, .08f, .9f}, .11f, .8f, -1.4f); if (l.act <= 0 && penned && calm) { l.act = R.f(6, 11); Ling* o_ = nullptr; float bd = 5; for (auto& o : lings) if (&o != &l && o.pen == l.pen && !o.dead && o.born <= 0 && o.sp != PEBBLING && dist2d(o.p, l.p) < bd) bd = dist2d(o.p, l.p), o_ = &o; if (o_ && !l.fresh) { hop(o_->p - l.p, 1.6f); if (!SP[o_->sp].floats) o_->v.y = 6, o_->ground = false; o_->sq = .7f; ears(S_CHIRP, .4f, 1.9f); burst(o_->p + vec3{0, .5f, 0}, PT_GLOW, 6, {1, .42f, .10f, .9f}, 2.4f, .14f, .5f, 3); } l.fresh = false; } break;
+        case VIKLING: if (trick(26, 7) >= 0) { look = false; l.blink = .16f; wantFlat = .86f; l.v.x = l.v.z = 0; trail(.8f, {.80f, .80f, 1, .6f}, .15f, 1.8f, -.5f, PT_RING); } else daily(1.3f, 3.2f, 1); break;
+        case BARDLING: daily(2, 4, .9f); if (calm && near_you) { look = false; const float b_ = fmodf(clock_ * 1.8f, 1.f); if (l.ground && b_ < dt * 1.8f) { l.v.y = 2.4f; l.ground = false; l.yaw += R.f(-.6f, .6f); } trail(2.4f, RAINBOW[R.i(6)], .15f, 1.5f, -1, PT_HEART); } break;
+        case UNILING: daily(.9f, 2.2f, 1.2f); if (hypotf(l.v.x, l.v.z) > .8f) trail(24, RAINBOW[int(clock_ * 9) % 6], .17f, 1.1f, .2f); break;
+        case CAKELING: daily(1.8f, 4, .8f); trail(3, {1, .72f, .24f, .9f}, .10f, .6f, -1.2f); if (trick(12, .25f) >= 0) { if (l.fresh) { l.fresh = false; l.sq = 1.5f; for (int c = 0; c < 6; c++) burst(l.p + vec3{0, gx, 0}, PT_PETAL, 4, RAINBOW[c], 5, .11f, 1.7f, 4, false); ears(S_HAPPY, .4f, 1.3f); } } else l.fresh = true; break;
+        case DISCOLING: { look = false; hover_ = 1.9f + .25f * sinf(clock_ * 3.6f); if (calm && near_you) { glide(norm(home - l.p) * std::min(1.f, dist2d(home, l.p) * .4f), 1.6f, 3); l.yaw += dt * 2.6f; } else daily(.7f, 1.8f, 1.2f); trail(7, RAINBOW[int(clock_ * 2) % 6], .15f, .9f, 0, PT_SPARK); if (penned && fmodf(clock_ * 1.8f, 1.f) < dt * 1.8f) for (auto& o : lings) if (&o != &l && o.pen == l.pen && o.born <= 0 && o.ground && !SP[o.sp].floats && o.sp != PEBBLING && R.f() < .35f) o.v.y = 2.6f, o.ground = false, o.yaw += .5f; break; }
+        case RAINBLING: { const float t = clock_ * .8f; if (food >= 0) daily(.4f, 1, 1.4f), hover_ = .8f; else fly_(home + vec3{cosf(t) * 5.2f, 0, sinf(t) * 5.2f}, 2.9f + .9f * sinf(t * 1.9f), 3); for (int c = 0; c < 6; c++) if (dp < 80 && R.f() < dt * 16) emit({l.p + vec3{0, (.25f + .13f * c) * gx, 0}, {0, 0, 0}, 1.5f, 1.5f, .15f, .05f, RAINBOW[5 - c], PT_GLOW, 0, 0, true}); break; }
         case ROSLING: daily(1.2f, 3.6f, 1); if (penned && l.startle <= 0 && food < 0 && fmodf(time + l.seed * 9, 9.f) < 1.6f) { l.yaw += dt * 9; look = false; if (l.ground) l.v.y = 2.6f, l.ground = false; if (R.f() < dt * 2.5f) burst(l.p + vec3{0, .9f, 0}, PT_HEART, 1, {.95f, .35f, .5f, .9f}, 1, .16f, 1.1f, -1, false); } break;
         case CONCHLING: if (dp < 4.5f && food < 0 && l.startle <= 0) { wantFlat = .52f; l.blink = .16f; look = false; } else daily(1.4f, 3.8f, 1); break;
         case AMETHLING:
@@ -268,25 +320,25 @@ void Game::updateLings(float dt) {
         l.grow = mix(l.grow, wantGrow, damp(7, dt)); l.flat = mix(l.flat, wantFlat, damp(9, dt));
 
         // ---- Physics
-        const bool slides = l.sp == ZOOMLING || l.sp == MIMLING || (l.sp == PENGLING && l.flat < .8f); float gy = std::max(W.height(l.p.x, l.p.z), -.35f);
+        const bool slides = l.sp == PIRATELING || l.sp == NINJALING || l.sp == HEDGELING || l.sp == PANDALING || l.sp == BOLTLING || l.sp == ZOOMLING || l.sp == MIMLING || (l.sp == PENGLING && l.flat < .8f); float gy = std::max(W.height(l.p.x, l.p.z), -.35f);
         if (flies && l.sucked <= 0) { float t = gy + hover_ + (asleep ? .02f : .25f) * sinf(time * 1.6f + l.seed * 20); l.v.y = mix(l.v.y, clampf((t - l.p.y) * 2.5f, -5, 4), damp(3, dt)); float k = damp(.9f, dt); l.v.x -= l.v.x * k; l.v.z -= l.v.z * k; }
         else if (l.sucked <= 0) l.v.y -= 15 * dt;
         l.p += l.v * dt; collide(l.p, sz * .6f, l.p.y); gy = std::max(W.height(l.p.x, l.p.z), -.35f);
         if (l.p.y <= gy) {
             if (l.v.y < -2) l.sqv = std::max(l.v.y * .9f, -9.f); l.p.y = gy; l.v.y = 0; l.ground = true; if (!flies) { float k = damp(slides ? 2.f : 9.f, dt); l.v.x -= l.v.x * k; l.v.z -= l.v.z * k; }
-            if (l.air) { l.air = false; burst(l.p + vec3{0, .1f, 0}, PT_SMOKE, 5, DUST, 2, .5f, .6f, 0, false); if (penned && l.hunger < .95f && pm.rubies < 14 && R.f() < power / 100) { dropRuby(*this, BOINGLING, l.p + vec3{0, .7f, 0}); popup(l.p + vec3{0, 1.6f, 0}, "Lucky!", {.7f, 1, .4f, 1}); } }
+            if (l.air) { l.air = false; burst(l.p + vec3{0, .1f, 0}, PT_SMOKE, 5, DUST, 2, .5f, .6f, 0, false); if ((l.sp == REXLING || l.sp == YETILING) && dp < 14) quake(.10f * (1 - dp / 14)), ears(S_LAND, .4f, .7f); if (G == BOINGLING && penned && l.hunger < .95f && pm.rubies < 14 && R.f() < power / 100) { dropRuby(*this, l.sp, l.p + vec3{0, .7f, 0}); popup(l.p + vec3{0, 1.6f, 0}, "Lucky!", {.7f, 1, .4f, 1}); } }
         } else if (l.p.y > gy + .08f) l.ground = false;
         l.sqv += (1 - l.sq) * 210 * dt; l.sqv -= l.sqv * damp(11, dt); l.sq = clampf(l.sq + l.sqv * dt, .5f, 1.6f);
         // ---- Pen walls
         if (l.sucked <= 0) {
             if (!penned) { for (int i = 0; i < PLOTS; i++) if (plot[i].type == P_PEN) { vec3 c = W.plot[i].c; float dx = l.p.x - c.x, dz = l.p.z - c.z; if (fabsf(dx) < PEN_HALF && fabsf(dz) < PEN_HALF) { if (l.tame && penCount(i) < penCap(i)) { l.pen = i; tot.penned++; sfx(S_HAPPY, .5f); } else { if (fabsf(dx) > fabsf(dz)) l.p.x = c.x + (dx < 0 ? -1 : 1) * (PEN_HALF + .3f); else l.p.z = c.z + (dz < 0 ? -1 : 1) * (PEN_HALF + .3f); if (l.tame && hintT <= 0 && dp < 25) say("This pen is full"); } } } }
-            else { vec3 c = home; float h = PEN_HALF - gx * .75f; if (fabsf(l.p.x - c.x) > h) l.p.x = c.x + clampf(l.p.x - c.x, -h, h), l.v.x *= -.5f; if (fabsf(l.p.z - c.z) > h) l.p.z = c.z + clampf(l.p.z - c.z, -h, h), l.v.z *= -.5f; if (l.sp != BOINGLING && l.sp != COMETLING && l.p.y > c.y + 3) l.p.y = c.y + 3, l.v.y = 0; }
+            else { vec3 c = home; float h = PEN_HALF - gx * .75f; if (fabsf(l.p.x - c.x) > h) l.p.x = c.x + clampf(l.p.x - c.x, -h, h), l.v.x *= -.5f; if (fabsf(l.p.z - c.z) > h) l.p.z = c.z + clampf(l.p.z - c.z, -h, h), l.v.z *= -.5f; if (!flies && l.sp != BOINGLING && l.sp != MONKLING && l.p.y > c.y + 3) l.p.y = c.y + 3, l.v.y = 0; }
         } else if (penned) { vec3 c = home; if (fabsf(l.p.x - c.x) > PEN_HALF || fabsf(l.p.z - c.z) > PEN_HALF) l.pen = -1; }
         for (size_t b = a + 1; b < lings.size(); b++) { Ling& o = lings[b]; float dx = o.p.x - l.p.x, dz = o.p.z - l.p.z, m = (gx + o.size() * o.grow) * .58f; if (o.dead || fabsf(dx) > m || fabsf(dz) > m || fabsf(o.p.y - l.p.y) > .9f) continue; float d = hypotf(dx, dz); if (d < m && d > 1e-3f) { float k = (m - d) / d * damp(14, dt), wa = l.sp == PEBBLING ? 0.f : o.sp == PEBBLING ? 1.f : .5f; l.p.x -= dx * k * wa; l.p.z -= dz * k * wa; o.p.x += dx * k * (1 - wa); o.p.z += dz * k * (1 - wa); } }
     }
     std::erase_if(lings, [](const Ling& l) { return l.dead; });
     each([&](Player& who_) {
-    if (who_.heal > 0 && !who_.dead()) who_.hp = std::min(maxHp(), who_.hp + std::min(who_.heal, 9.f) * dt);
+    if (who_.heal > 0 && !who_.dead()) who_.hp = std::min(maxHp(), who_.hp + std::min(who_.heal, 18.f) * dt);
     // Keep the area around every player populated with wild creatures.
     const vec3 p = who_.p; who_.spawnT -= dt;
     if (who_.spawnT <= 0) {
