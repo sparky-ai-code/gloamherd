@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "keys.h"
 #include "shaders.h"
 #include <cstring>
 #include <thread>
@@ -39,12 +40,13 @@ void frame(float x, float y, float w, float h, vec4 c, float r) { quad(x, y, w, 
 void icon(int k, float x, float y, float s, vec4 t) { const float c = 1.f / ICON_COLS, u = (k % ICON_COLS) * c, v = (k / ICON_COLS) * c; quad(x, y, s, s, u, v + c, u + c, v, t, {2, 0, 0, 0}); }
 void mapQuad(float x, float y, float w, float h, float u0, float v0, float u1, float v1) { quad(x, y, w, h, u0, v0, u1, v1, {1, 1, 1, 1}, {3, 0, 1, 1}); }
 void tri(vec2 a, vec2 b, vec2 c, vec4 k) { for (vec2 q : {a, b, c}) vs.push_back({{q.x, q.y, .5f, .5f}, {k.x, k.y, k.z, k.w}, {0, 0, 100, 100}}); }
-float textW(const std::string& s, float size, Face f) { float w = 0; for (char c : s) if (c >= 32 && c < 127) w += gl_[f][c - 32].adv; return w * size / EM; }
-void text(const std::string& s, float x, float y, float size, vec4 c, Align a, Face f, bool outline) {
+static bool raw_ = false; // inside wrapText the hints are already swapped
+float textW(const std::string& s_, float size, Face f) { const std::string s = raw_ ? s_ : keyed(s_); float w = 0; for (char c : s) if (c >= 32 && c < 127) w += gl_[f][c - 32].adv; return w * size / EM; }
+void text(const std::string& s_, float x, float y, float size, vec4 c, Align a, Face f, bool outline) { const std::string s = raw_ ? s_ : keyed(s_);
     if (a != LEFT) x -= textW(s, size, f) * (a == CENTER ? .5f : 1.f); float k = size / EM, base = y + size * .80f;
     for (int pass = outline ? 0 : 1; pass < 2; pass++) { float q = x; for (char ch : s) { if (ch < 32 || ch > 126) continue; const Glyph& g = gl_[f][ch - 32]; if (g.w > 0) quad(q + g.ox * k, base + g.oy * k + (pass ? 0 : size * .045f), g.w * k, g.h * k, g.u0, g.v0, g.u1, g.v1, pass ? c : vec4{.015f, .02f, .035f, .78f * c.w}, {1, pass ? 0.f : .30f, 0, 0}); q += g.adv * k; } }
 }
-float wrapText(const std::string& s, float x, float y, float w, float size, vec4 c, Align a) { std::string line, word; auto put = [&] { text(line, x, y, size, c, a); y += size * 1.28f; line.clear(); }; for (size_t i = 0; i <= s.size(); i++) { if (i == s.size() || s[i] == ' ') { std::string t = line.empty() ? word : line + " " + word; if (textW(t, size) > w && !line.empty()) put(), line = word; else line = t; word.clear(); } else word += s[i]; } if (!line.empty()) put(); return y; }
+float wrapText(const std::string& s_, float x, float y, float w, float size, vec4 c, Align a) { const std::string s = keyed(s_); raw_ = true; std::string line, word; auto put = [&] { text(line, x, y, size, c, a); y += size * 1.28f; line.clear(); }; for (size_t i = 0; i <= s.size(); i++) { if (i == s.size() || s[i] == ' ') { std::string t = line.empty() ? word : line + " " + word; if (textW(t, size) > w && !line.empty()) put(), line = word; else line = t; word.clear(); } else word += s[i]; } if (!line.empty()) put(); raw_ = false; return y; }
 bool hover(float x, float y, float w, float h) { return g_mouse.x >= x && g_mouse.y >= y && g_mouse.x < x + w && g_mouse.y < y + h; }
 bool button(const std::string& l, float x, float y, float w, float h, bool en, bool primary, float size) {
     bool ho = en && hover(x, y, w, h); static float lx = -1, ly = -1; if (ho && (lx != x || ly != y)) lx = x, ly = y, sfx(S_CLICK, .25f, 1.5f);

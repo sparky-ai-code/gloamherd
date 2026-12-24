@@ -1,0 +1,28 @@
+new
+hour 11
+god 4
+breathe
+cave 1 12 200 3
+boss 43
+wait .4
+shot a
+cave 1 12 200 3
+pose 1 0 1
+wait .25
+shot b
+cave 1 12 200 3
+pose 2 0 .1
+wait .7
+shot c
+cave 1 13 150 4
+pose 2 1 .5 .2
+wait .5
+shot d
+cave 1 13 150 4
+pose 2 2 .1 .2
+wait 1.3
+shot e
+cave 1 13 60 3
+pose 2 3 .3 .1
+wait .7
+shot f

@@ -1,0 +1,18 @@
+me Bob 2
+joinfirst
+until players >= 2 20
+until boatlevel == 1 15
+shoreline 268
+until boatout == 1 15
+rest 2
+boat 2
+until riding >= 1 5
+rest 7
+expect riding >= 1
+expect boatfar < 4
+shot b0
+boat 3
+rest 1
+expect riding == -1
+leave
+trouble

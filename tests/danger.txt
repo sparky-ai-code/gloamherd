@@ -8,7 +8,7 @@ coins 777
 tp -330 -330
 wait 1
 print gloom hp x z
-tp -300 -425
+tp -330 -300
 wait 30
 print gloom hp foes panel deaths
 wait 30

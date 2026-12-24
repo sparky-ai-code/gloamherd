@@ -1,0 +1,20 @@
+# Sprinting in the water is about twice as fast as swimming, and tires you out slowly
+new
+hour 12
+breathe
+zoneat 2 1 9
+tilt 0
+hold fwd
+wait 1
+expect pace > 3.5
+expect pace < 5
+hold sprint
+wait 1.2
+expect pace > 8
+wait 4
+expect stamina > 40
+expect stamina < 90
+hold -sprint
+wait 1.2
+expect pace < 5
+hold -fwd

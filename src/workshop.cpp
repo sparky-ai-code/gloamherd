@@ -6,7 +6,7 @@ static void dot_(vec2 p, float r, vec4 c) { box(p.x - r, p.y - r, r * 2, r * 2, 
 static vec4 c4_(vec3 c, float a = 1) { return {c.x, c.y, c.z, a}; }
 static void pips(float x, float y, int lv, int max) { for (int k = 0; k < max; k++) box(x + k * 28, y, 20, 10, k < lv ? GOLD : vec4{.20f, .23f, .27f, 1}, 5); }
 static std::string effectOf(int m, int lv) { char t[96]; snprintf(t, sizeof t, MACH[m].effect, double(MACH[m].val[lv])); return t; }
-static void tabs(Game& g, float x, float y) { const char* n[2] = {"Make parts", "Machines"}; for (int k = 0; k < 2; k++) if (button(n[k], x + k * 200, y, 190, 48, true, g.benchTab == k, 22)) g.benchTab = k; }
+static void tabs(Game& g, float x, float y) { const char* n[3] = {"Make parts", "Machines", "Boat"}; for (int k = 0; k < 3; k++) if (button(n[k], x + k * 200, y, 190, 48, true, g.benchTab == k, 22)) g.benchTab = k; }
 
 void benchPanel(Game& g) {
     float x, y; openPanel(1360, 880, "Workbench", x, y, g); tabs(g, x + 340, y + 26); const float L = x + 40, T = y + 104;
@@ -17,6 +17,12 @@ void benchPanel(Game& g) {
             if (button("Make", X + 284, Y + 114, 98, 46, ok, true, 22)) { g.startCraft(k); return; } }
         const float X = L + 834; text("Your shed", X, T - 2, 27, WHITE, LEFT, HEAD, false); for (int k = 0; k < MATERIALS; k++) { const float Y = T + 38 + k * 78; box(X, Y, 446, 70, CARD, 13); icon(IC_MAT0 + k, X + 8, Y + 8, 54); text(std::to_string(g.shed[k]) + " " + MAT[k].name, X + 74, Y + 9, 24, g.shed[k] ? WHITE : DIM, LEFT, BODY, false); text(MAT[k].where, X + 74, Y + 40, 18, DIM, LEFT, BODY, false); }
         wrapText("Steady hands get two parts from one try. Sloppy work spoils half the materials.", L + 410, T + 3 * 184 + 40, 380, 22, DIM);
+    } else if (g.benchTab == 2) {
+        for (int k = 0; k < BOATS; k++) { const BoatDef& B = BOAT[k]; const float X = L + k * 430, w = 418; const bool own = g.boat.level > k, next = g.boat.level == k; box(X, T, w, 640, CARD, 18); box(X + 14, T + 14, w - 28, 300, own ? SHADOW : vec4{.07f, .13f, .22f, 1}, 16); icon(IC_BOAT0 + k, X + w / 2 - 146, T + 18, 292, own || next ? vec4{1, 1, 1, 1} : vec4{.42f, .52f, .66f, 1});
+            text(B.name, X + 24, T + 328, 31, WHITE, LEFT, HEAD, false); wrapText(B.about, X + 24, T + 372, w - 48, 21, DIM); text("Speed " + std::to_string(int(B.speed)) + ", room for 3", X + 24, T + 432, 21, GREEN, LEFT, BODY, false); if (own) { text(g.boat.level == k + 1 ? "This is your boat" : "Built", X + 24, T + 580, 26, GREEN, LEFT, HEAD, false); continue; }
+            float a = X + 20, b = T + 470; for (auto& q : B.need) { icon(IC_PART0 + q.what, a, b, 46); const std::string s = std::to_string(std::min(g.parts_[q.what], 999)) + "/" + std::to_string(q.n); text(s, a + 50, b + 11, 23, g.parts_[q.what] >= q.n ? GREEN : RED, LEFT, HEAD, false); a += 190; if (a > X + 300) a = X + 20, b += 52; }
+            if (next && button("Build", X + w - 166, T + 570, 146, 54, g.canBuildBoat(), true, 25)) g.boatCommand(0); }
+        text("When it is built, walk to any shore, look at the water and press E.", x + 680, y + 800, 22, DIM, CENTER, BODY, false);
     } else for (int m = 0; m < MACHINES; m++) {
         const MachineDef& M = MACH[m]; const auto& q = g.mach[m]; const float X = L + (m % 2) * 644, Y = T + (m / 2) * 250; box(X, Y, 632, 238, CARD, 16); box(X + 14, Y + 14, 132, 132, q.level ? SHADOW : vec4{.07f, .13f, .22f, 1}, 16); icon(IC_MACH0 + m * 3 + std::min(q.level, 2), X + 16, Y + 16, 128, q.level ? vec4{1, 1, 1, 1} : vec4{.55f, .75f, 1.f, 1}); text(M.name, X + 164, Y + 16, 28, WHITE, LEFT, HEAD, false); pips(X + 530, Y + 28, q.level, 3); wrapText(M.about, X + 164, Y + 54, 450, 20, DIM); text(effectOf(m, std::min(q.level, 2)), X + 164, Y + 116, 20, q.level < 3 ? GREEN : GOLD, LEFT, BODY, false);
         if (q.level >= 3) { text("Finished", X + 20, Y + 178, 26, GREEN, LEFT, HEAD, false); continue; } float a = X + 18; int before = 0; for (int p = 0; p < PARTS; p++) { const int n = partsFor(m, q.level, p), left = n - std::clamp(q.nailed + (q.nails > 0) - before, 0, n); before += n; if (left <= 0) continue; icon(IC_PART0 + p, a, Y + 168, 46); std::string s = std::to_string(g.parts_[p]) + "/" + std::to_string(left); text(s, a + 48, Y + 180, 22, g.parts_[p] >= left ? GREEN : RED, LEFT, HEAD, false); a += 62 + textW(s, 22, HEAD); } }

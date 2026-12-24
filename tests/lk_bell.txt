@@ -1,0 +1,20 @@
+new
+hour 11
+arena 12
+wait .5
+shot b0
+hold fwd
+wait 1.9
+release
+wait .3
+shot b1
+give ruby 20 3
+give ruby 21 2
+wait .3
+shot b2
+arena 19
+hold fwd
+wait 1.9
+release
+wait .3
+shot b3

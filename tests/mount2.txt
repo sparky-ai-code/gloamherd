@@ -1,0 +1,9 @@
+new
+hour 11
+god 8
+mount 12
+mount 13
+mount 14
+mount 15
+mount 16
+mount 17

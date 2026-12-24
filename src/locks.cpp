@@ -1,5 +1,6 @@
 // Locked lands. Mist lies along their whole border until the keeper on the road is beaten, and in every land a grove of treasure opens only for whoever beats the boss of that land. Every boss drops one thing that nobody else has.
 #include "game.h"
+#include "rigs.h"
 #include "net.h"
 #include <algorithm>
 #include <queue>
@@ -16,13 +17,13 @@ void World::findKeepers() {
     for (int w = BIOMES; w < BOSSES; w++) { const int b = landOf(w); int k = entry[b]; if (k < 0) { arena[w] = arena[b] + vec3{0, 0, 60}; way_in[b] = {arena[w], {0, 0, 1}, b, 0}; continue; }
         const vec3 e{X(k % n), 0, X(k / n)}; vec3 best = e; bool found_ = false; for (int lax = 0; lax < 2 && !found_; lax++) { float walked = 0; int at = k; // the second time a beach will do
         for (float most = 420; walked < most && from[size_t(at)] != at;) { const int p = from[size_t(at)]; walked += len(vec3{X(p % n) - X(at % n), 0, X(p / n) - X(at / n)}); at = p; const vec3 q{X(at % n), 0, X(at / n)}; if (walked < 34) { best = q; continue; }
-            const float y = height(q.x, q.z); bool ok = !inYard(q.x, q.z, 60) && !inField(q.x, q.z, 24); for (float r : {11.f, 21.f}) for (float a = 0; a < TAU && ok; a += TAU / 12) { if (lax && r > 12) continue; const float h_ = height(q.x + cosf(a) * r, q.z + sinf(a) * r); ok = ok && h_ > (lax ? .5f : 1.f) && fabsf(h_ - y) < (r > 12 ? 7.f : 4.f); }
+            const float y = height(q.x, q.z); bool ok = !inYard(q.x, q.z, 60) && !inField(q.x, q.z, 24) && !inClimb(q.x, q.z, 24); for (float r : {11.f, 21.f}) for (float a = 0; a < TAU && ok; a += TAU / 12) { if (lax && r > 12) continue; const float h_ = height(q.x + cosf(a) * r, q.z + sinf(a) * r); ok = ok && h_ > (lax ? .5f : 1.f) && fabsf(h_ - y) < (r > 12 ? 7.f : 4.f); }
             for (auto& p2 : pools) ok = ok && hypotf(p2.x - q.x, p2.z - q.z) > p2.r + 22; for (int o = 0; o < w; o++) ok = ok && dist2d(arena[o], q) > 52; if (ok) { best = q; found_ = true; break; } } }
         best.y = height(best.x, best.z); arena[w] = best; vec3 d = e - best; d.y = 0; way_in[b] = {{e.x, height(e.x, e.z), e.z}, norm(d), b, 0}; }
 }
 void World::findGroves() {
     for (int b = 0; b < BIOMES; b++) { Rng r(uint32_t(8800 + b)); Grove& g = grove[b]; g = Grove(); for (float R = b < OUTER ? 27.f : 38.f; R > 15 && g.r == 0; R -= 4) for (int t = 0; t < 1500 && g.r == 0; t++) {
-        const float x = BI[b].cx + r.f(-205, 205), z = BI[b].cz + r.f(-205, 205); if (biome(x, z) != b || hypotf(x, z) < 175 || inYard(x, z, R + 60) || inField(x, z, R + 12) || height(x, z) < 1.4f) continue; bool ok = true; for (int w = 0; w < BOSSES; w++) ok = ok && dist2d(arena[w], {x, 0, z}) > R + (w < BIOMES ? 33 : 26);
+        const float x = BI[b].cx + r.f(-205, 205), z = BI[b].cz + r.f(-205, 205); if (biome(x, z) != b || hypotf(x, z) < 175 || inYard(x, z, R + 60) || inField(x, z, R + 12) || height(x, z) < 1.4f || inClimb(x, z, R + 6)) continue; bool ok = true; for (int w = 0; w < BOSSES; w++) ok = ok && dist2d(arena[w], {x, 0, z}) > R + (w < BIOMES ? 33 : 26);
         for (float q : {.5f, 1.f}) for (float a = 0; a < TAU && ok; a += TAU / 14) { const float px = x + cosf(a) * q * R, pz = z + sinf(a) * q * R; ok = biome(px, pz) == b && path(px, pz) < .05f && height(px, pz) > .8f && normal(px, pz).y > .80f; near(px, pz, [&](const Collider& c) { ok = ok && c.r < 3.2f; }); } for (auto& p : pools) ok = ok && (p.kind == ICE || hypotf(p.x - x, p.z - z) > p.r + R + 1); for (auto& i : gates) ok = ok && dist2d(i.p, {x, 0, z}) > R + 40; if (!ok) continue;
         auto room = [&](float px, float pz, float gap) { bool free = height(px, pz) > 1 && normal(px, pz).y > .86f; near(px, pz, [&](const Collider& c) { free = free && hypotf(c.x - px, c.z - pz) > c.r + gap; }); return free; };
         vec3 spot_[4]; for (int k = 0; k < 4 && ok; k++) { bool got = false; for (int s = 0; s < 60 && !got; s++) { const float a = k ? k * TAU / 3 + r.f(-.7f, .7f) : r.f(0, TAU), q = k ? r.f(.36f, .74f) * R : r.f(0, .24f) * R; const vec3 p{x + cosf(a) * q, 0, z + sinf(a) * q}; if (!room(p.x, p.z, k ? 1.3f : 2.2f)) continue; if (k && dist2d(p, spot_[0]) < 4) continue; spot_[k] = {p.x, height(p.x, p.z), p.z}; got = true; } ok = got; }
@@ -43,9 +44,9 @@ bool Game::keepOut(vec3 old, float dt) { // mist pushes you back to the side you
     for (int w = BIOMES; w < BOSSES; w++) if (!bossDown[w] && !(boss.on && boss.biome == w)) { vec3 k = p - W.arena[w]; k.y = 0; const float d = len(k), R = BOSS[w].size * .52f; if (d < R && d > .01f && p.y < W.arena[w].y + BOSS[w].size) p.x = W.arena[w].x + k.x / d * R, p.z = W.arena[w].z + k.z / d * R; }
     (void)dt; return hit_;
 }
-vec3 Game::relicSpot(int i) { vec3 q = g_world.arena[i] + vec3{0, 0, i < BIOMES ? 3.4f : 0.f}; q.y = std::max(0.f, g_world.height(q.x, q.z)); return q; }
+vec3 Game::relicSpot(int i) { vec3 q = g_world.arena[i] + vec3{0, 0, i < BIOMES ? 3.4f : 0.f}; q.y = isDeep(i) ? g_world.height(q.x, q.z) : std::max(0.f, g_world.height(q.x, q.z)); return q; }
 void Game::updateRelics() { // whatever a boss dropped waits where it fell until somebody walks up to it
-    if (guest()) return; for (int i = 0; i < BOSSES; i++) if (bossDown[i] && !relic[i]) { const vec3 at = relicSpot(i); int who_ = -1; each([&](Player& q) { if (who_ < 0 && !q.dead() && dist2d(q.p, at) < 2.3f && fabsf(q.p.y - at.y) < 4) who_ = q.who; }); if (who_ < 0) continue;
+    if (guest()) return; for (int i = 0; i < ALLBOSSES; i++) if (bossDown[i] && !relic[i]) { const vec3 at = relicSpot(i); int who_ = -1; each([&](Player& q) { if (who_ < 0 && !q.dead() && dist2d(q.p, at) < 2.3f && fabsf(q.p.y - at.y) < 4) who_ = q.who; }); if (who_ < 0) continue;
         relic[i] = true; const uint32_t was = g_ears; g_ears = ~0u; announce(6, RELIC[i], BOSS[i].perk); toast(std::string("Only ") + BOSS[i].name + " drops this"); sfx(S_QUEST); sfx(S_UPGRADE, .7f); g_ears = was; listen(at); burst(at + vec3{0, 1.2f, 0}, PT_SPARK, 70, lit(GOLDEN), 8, .32f, 1.7f, 3); burst(at + vec3{0, 1.2f, 0}, PT_GLOW, 30, lit({1.f, .8f, .4f}), 5, .4f, 1.2f, 3); g_ears = was; save(); }
 }
 void Game::pickGems(int b) {
@@ -56,6 +57,7 @@ void Game::pickGems(int b) {
 int Game::royalCoins(int b) const { return (600 + 550 * RULE[b].pay) * (relic[wardenOf(BONES)] ? 2 : 1); }
 // ---- What it looks like
 void Game::drawLocks(Scene& s) {
+    for (int b = OUTER; b < BIOMES; b++) if (const vec3 at = g_world.arena[b]; !bossDown[b] && RULE[b].from >= 0 && !(boss.on && boss.biome == b) && dist2d(at, s.cam) < 130) for (int k = 0; k < 2; k++) if (bell[b][k] < RULE[b].gift) { const float a = time * .8f + k * PI; const vec3 q = at + vec3{sinf(a) * .75f, 3.5f + .10f * sinf(time * 2 + k), cosf(a) * .75f}; const vec3 c = SP[nativeOf(b, k)].rubyCol; s.add(ME_RUBY, q, time * 1.5f, {1.7f, 1.7f, 1.7f}, c); s.glow.push_back({q, .7f, {c.x, c.y, c.z, .30f}, PT_GLOW, 0}); } // what the bell still wants floats above it
     const World& W = g_world; const vec3 cam = s.cam; const vec4 mist{.62f, .84f, .96f, 2.f}, gold{1.f, .80f, .36f, 2.f}; auto wall = [&](vec3 a, vec3 b, float h, vec4 c) { const float y = std::max(-3.f, std::min(W.height(a.x, a.z), W.height(b.x, b.z)) - 3); a.y = b.y = y; s.walls.push_back({a, b, h, c}); };
     // Along the border: small squares around the camera, and in each the line where a locked land begins.
     bool shut[BIOMES], any = false; for (int b = 0; b < BIOMES; b++) shut[b] = !roadOpen(b), any = any || shut[b];
@@ -68,10 +70,9 @@ void Game::drawLocks(Scene& s) {
         s.add(ME_GEMTREE, g.tree, g.c.x, {1.15f, 1.15f, 1.15f}); s.lights.push_back({g.tree + vec3{0, 2.6f, 0}, 13, {.42f, 1.0f, .80f}}); if (gemDay[b] != day) for (int k = 0; k < 12; k++) { const float a = k * TAU / 12 + .2f, z = 1.9f; const vec3 q = g.tree + around_(a, 1.05f + .42f * (k % 3), 2.05f + .34f * (k % 4) + .04f * sinf(time * 1.7f + k)); s.add(ME_RUBY, q, time * .6f + k, {z, z, z}, SP[nativeOf(b, k % 3 ? 1 : 0)].rubyCol); }
         for (int k = 0; k < 10; k++) { const float t = fmodf(time * .16f + k * .1f, 1.f), a = k * 2.4f + time * .2f; s.glow.push_back({g.c + around_(a, g.r * (.25f + .07f * k), .4f + 6 * t), .16f, {1.f, .82f, .42f, .55f * sinf(t * PI)}, PT_GLOW, 0}); } }
     for (int w = BIOMES; w < BOSSES; w++) if (!bossDown[w] && !(boss.on && boss.biome == w) && dist2d(W.arena[w], cam) < 330) { const float k = dist2d(p, W.arena[w]), z = BOSS[w].size, br = 1 + .012f * sinf(time * 1.6f + w); float yaw_ = atan2f(-W.way_in[landOf(w)].along.x, -W.way_in[landOf(w)].along.z); if (k < 30) yaw_ += wrapAngle(atan2f(p.x - W.arena[w].x, p.z - W.arena[w].z) - yaw_) * smooth(30, 16, k); drawKeeper(s, w, W.arena[w], yaw_, {z, z * br, z}, false); }
-    for (int i = 0; i < BOSSES; i++) if (bossDown[i] && !relic[i] && dist2d(W.arena[i], cam) < 330) { const vec3 q = relicSpot(i); const float z = 1.9f; s.add(ME_RELIC0 + i, q + vec3{0, .55f + .10f * sinf(time * 2), 0}, time * 1.1f, {z, z, z}); s.lights.push_back({q + vec3{0, 1.3f, 0}, 11, {1.3f, .92f, .42f}}); for (int k = 0; k < 16; k++) s.glow.push_back({q + vec3{0, .4f + k * .95f, 0}, .85f - .03f * k, {1.f, .80f, .38f, .20f * (1 - k / 16.f)}, PT_GLOW, 0}); s.discs.push_back({q, 1.2f, 4, {0, 0, 0, .4f}, 0}); }
+    for (int i = 0; i < ALLBOSSES; i++) if (bossDown[i] && !relic[i] && dist2d(W.arena[i], cam) < 330) { const vec3 q = relicSpot(i); const float z = 1.9f; s.add(ME_RELIC0 + i, q + vec3{0, .55f + .10f * sinf(time * 2), 0}, time * 1.1f, {z, z, z}); s.lights.push_back({q + vec3{0, 1.3f, 0}, 11, {1.3f, .92f, .42f}}); for (int k = 0; k < 16; k++) s.glow.push_back({q + vec3{0, .4f + k * .95f, 0}, .85f - .03f * k, {1.f, .80f, .38f, .20f * (1 - k / 16.f)}, PT_GLOW, 0}); s.discs.push_back({q, 1.2f, 4, {0, 0, 0, .4f}, 0}); }
 }
 void Game::drawKeeper(Scene& s, int w, vec3 at, float yaw_, vec3 z, bool hurt_) {
-    const int b = landOf(w), k = (w - BIOMES) % 3; const Ornament& O = ORNAMENT[b]; static const float top[3] = {1.10f, .82f, 1.10f}, front[3] = {.04f, .42f, 0}; const vec3 f = yawDir(yaw_); const vec3 tint = mix(BI[b].rock * 2.3f, vec3{.55f, .55f, .55f}, .25f) * (hurt_ ? 2.6f : 1.f);
-    s.add(ME_KEEPER0 + k, at, yaw_, z, tint, float(1 + (w * 5) % 8)); const float o = z.x * O.size * .72f; s.add(O.mesh, at + f * (front[k] * z.x) + vec3{0, top[k] * z.y, 0}, yaw_, {o, o, o}, O.col); if (k != 1) for (float e : {-1.f, 1.f}) { const vec3 r{cosf(yaw_), 0, -sinf(yaw_)}; const float q = o * .62f; s.add(O.mesh, at + r * (e * (k ? .27f : .44f) * z.x) + vec3{0, (k ? .76f : .82f) * z.y, 0}, yaw_ + e, {q, q, q}, O.col); }
+    const vec3 f = yawDir(yaw_); drawKeeperBody(s, w, landOf(w), at, yaw_, z, hurt_, boss.on && boss.biome == w ? &boss : nullptr, eyesNear(at));
     s.lights.push_back({at + f * (z.x * .8f) + vec3{0, z.y * .8f, 0}, 10, {1.1f, .78f, .34f}}); s.discs.push_back({at, z.x * .8f, 4, {0, 0, 0, .55f}, 0});
 }

@@ -1,0 +1,25 @@
+new
+hour 12
+part 0 90
+part 1 90
+part 4 90
+boat 0
+shoreline 268
+wait .5
+boat 1
+wait .3
+boat 2
+wait .2
+boatinfo
+hold fwd
+hold sprint
+wait 1
+boatinfo
+wait 1
+boatinfo
+wait 1
+boatinfo
+wait 1
+boatinfo
+wait 1
+boatinfo

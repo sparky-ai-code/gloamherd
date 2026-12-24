@@ -1,0 +1,37 @@
+# From outside a pen the horn takes rubies but no creatures; inside it takes creatures; the collector fetches what lies outside
+new
+coins 90000
+build 0 pen
+wipe
+coins 90000
+hour 12
+spawn 0 3 0
+expect pen0 == 3
+penspot 0 0 12.5
+penruby 0 0 8.6
+penruby 0 .5 4
+hold suck
+wait 6
+hold -suck
+expect pen0 == 3
+expect bagrubies >= 2
+penspot 0 0 3
+hold suck
+wait 2.5
+hold -suck
+expect pen0 < 3
+# without the collector rubies outside stay where they are
+penspot 0 0 30
+wait .5
+penruby 0 0 9
+wait 6
+expect chest == 0
+up 0 3
+wait 8
+expect chest >= 1
+penruby 0 -11 2
+penruby 0 2 -10
+penruby 0 10.5 10
+wait 9
+expect chest >= 4
+expect loose == 0

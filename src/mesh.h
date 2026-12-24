@@ -3,11 +3,11 @@
 #include "data.h"
 enum Mat : uint8_t { M_MATTE, M_BARK, M_LEAF, M_ROCK, M_GLOW, M_CRYSTAL, M_SKIN, M_BRASS, M_WOOD, M_FRUIT, M_FACE, M_GLASS, M_STRIPE, M_GOO, M_TRIM, M_HIDE };
 struct Vertex { vec3 p, n; uint8_t col[4]; vec2 uv; uint8_t mat, wind, ao, ex; };
-struct Instance { vec3 pos; float yaw; vec3 scale; float seed; vec3 tint; float extra; };
+struct Instance { vec3 pos; float yaw; vec3 scale; float seed; vec3 tint; float extra; }; // a seed below zero holds two more turns, for things with joints
 struct Mesh {
     std::vector<Vertex> v; std::vector<uint32_t> i;
     // GPU placement inside the shared buffers.
-    uint32_t firstIndex = 0, indexCount = 0, solidCount = 0; /* leaves come last, after solidCount */ int baseVertex = 0; float radius = 1, top = 0, wide = 0;
+    uint32_t firstIndex = 0, indexCount = 0, solidCount = 0; /* leaves come last, after solidCount */ uint32_t farIndex = 0, farCount = 0; /* a lighter list of triangles for far away, 0 if there is none */ int baseVertex = 0; float radius = 1, top = 0, wide = 0;
 };
 constexpr int LEG_STEPS = 10, LEG_POSES = LEG_STEPS + 2; // standing, one full stride, in the air
 enum MeshId {
@@ -21,7 +21,15 @@ enum MeshId {
     ME_LOG, ME_FLAX, ME_CLAY, ME_ORE, ME_SAP, ME_SANDPILE, ME_BENCH, ME_PAD, ME_FIST,
     ME_MAT0, ME_PART0 = ME_MAT0 + MATERIALS, ME_MACH0 = ME_PART0 + PARTS, ME_MTOP0 = ME_MACH0 + MACHINES * 4, ME_RANCHER = ME_MTOP0 + MACHINES, ME_COAT, ME_LEGS0,
     ME_HALL0 = ME_LEGS0 + LEG_POSES, ME_STOREY0 = ME_HALL0 + 4, ME_ATTIC0 = ME_STOREY0 + 4, ME_PANE = ME_ATTIC0 + 4, ME_DOOR, ME_COT, ME_QUILT, ME_QUILT_FULL, ME_TRUNK, ME_SHELF, ME_DESK, ME_TABLE, ME_STOOL, ME_RUG, ME_HEARTH, ME_KITCHEN, ME_BOOKS, ME_LANTERN, ME_NIGHTSTAND, ME_ARMCHAIR, ME_WARDROBE, ME_HOUSEPLANT, ME_PLINTH, ME_DISPLAY, ME_SPYGLASS, ME_CRATES, ME_SLEEPER, ME_SLEEPCOAT,
-    ME_JARCAGE, ME_COIL, ME_HEARTGEM, ME_BELLOWS, ME_HORNLAMP, ME_POUCH, ME_GLOVE = ME_POUCH + 2, ME_SLEEVE, ME_SLEEVEFUR, ME_FISTSLEEVE, ME_HELDHORN, ME_MASK, ME_COATTRIM, ME_BELTGEAR, ME_STAND, ME_PENCROWN, ME_SOILBED, ME_ROOTS, ME_SPRINKLER, ME_MARKETTRIM, ME_FINIAL, ME_GEMTREE, ME_KEEPER0, ME_RELIC0 = ME_KEEPER0 + 3, MESHES = ME_RELIC0 + BOSSES
+    ME_JARCAGE, ME_COIL, ME_HEARTGEM, ME_BELLOWS, ME_HORNLAMP, ME_POUCH, ME_GLOVE = ME_POUCH + 2, ME_SLEEVE, ME_SLEEVEFUR, ME_FISTSLEEVE, ME_HELDHORN, ME_MASK, ME_COATTRIM, ME_BELTGEAR, ME_STAND, ME_PENCROWN, ME_SOILBED, ME_ROOTS, ME_SPRINKLER, ME_MARKETTRIM, ME_FINIAL, ME_GEMTREE, ME_KEEPER0, ME_RELIC0 = ME_KEEPER0 + 3,
+    /* what you climb on, one for each land and a few more */ ME_PD0 = ME_RELIC0 + ALLBOSSES, ME_PD_OAK = ME_PD0, ME_PD_PLANK, ME_PD_GEODE, ME_PD_BASALT, ME_PD_SHROOM, ME_PD_ISLE, ME_PD_FLOE, ME_PD_SAND, ME_PD_COMB, ME_PD_LILY, ME_PD_SHELL, ME_PD_COOKIE, ME_PD_JELLY, ME_PD_CANOPY, ME_PD_TEMPLE, ME_PD_BONE, ME_PD_LAVA, ME_PD_METEOR, ME_PD_AURORA, ME_PD_TOMB, ME_PD_GEAR, ME_PD_LEAF, ME_PD_BAMBOO, ME_PD_GLASS, ME_PD_THORN, ME_PD_CLOUD, ME_PD_FLOWER,
+    /* the landmarks in the middle of the climbs */ ME_BLOCK, ME_OAK, ME_WRECK, ME_GEODE, ME_ORGAN, ME_HIVE, ME_CAKE, ME_BAOBAB, ME_SPINE, ME_CROOK, ME_CLOCK, ME_PAGODA, ME_THORNSPIRE, ME_GEARWHEEL,
+    /* trees and other things only one land has */ ME_WINDPINE, ME_GEMWOOD, ME_EMBERTREE, ME_ICEWILLOW, ME_WILLOW, ME_HONEYTREE, ME_STARTREE, ME_GLASSTREE, ME_COPPERTREE, ME_CROOKTREE, ME_COLUMNS, ME_HONEYPOT, ME_WAXCOMB,
+    /* the deep */ ME_CAVEROOF0, ME_CAVEROOF1, ME_SANDFLOOR, ME_SHELLSEG, ME_ARMSEG, ME_CRAB, ME_CRABCLAW, ME_CRABJAW, ME_EELHEAD, ME_EELJAW, ME_EELSEG, ME_QUEEN,
+    /* under the sea, and what sails on it */ ME_KELP, ME_BRAINCORAL, ME_TUBES, ME_ANEMONE, ME_TABLECORAL, ME_SEAGRASS, ME_CLAM, ME_CLAMLID, ME_PEARL, ME_FISH0, ME_FISH1, ME_FISH2, ME_RAY, ME_JELLYFISH, ME_STARFISH, ME_PILLAR, ME_SEARUIN, ME_JUGS, ME_BRIDGE,
+    ME_BOAT0, ME_BOAT1, ME_BOAT2, ME_STAR,
+    /* the parts of the monsters */ ME_RG_TORSO, ME_RG_LIMB, ME_RG_SEG, ME_RG_HAND, ME_RG_FOOT, ME_RG_BEASTHEAD, ME_RG_ROUNDHEAD, ME_RG_JAW, ME_RG_TEETH, ME_RG_EYES, ME_RG_HORN, ME_RG_ANTLER, ME_RG_WING, ME_RG_WINGTIP, ME_RG_SKIRT,
+    /* and of the keepers */ ME_KP_LEG0, ME_KP_LEG1, ME_KP_CHEST, ME_KP_HEAD0, ME_KP_ARM0, ME_KP_ARM1, ME_KP_BEAST, ME_KP_PAW, ME_KP_HEAD1, ME_KP_CHIN, ME_KP_TAIL, ME_KP_BASE, ME_KP_MID, ME_KP_HEAD2, ME_KP_WING0, ME_KP_WING1, ME_HELMET, MESHES
 };
 constexpr int FRUITS_PER_PLANT = 6;
 extern Mesh g_mesh[MESHES];

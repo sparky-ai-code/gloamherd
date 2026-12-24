@@ -1,0 +1,37 @@
+new
+coins 99999
+hour 11
+build 0 tank
+build 1 pen
+expect coins < 99400
+breathe
+zoneat 0 1 3
+wait 12
+expect wildsea >= 3
+zoneat 2 1 3
+wait 12
+expect wildsea >= 3
+# a tame one stays in a water pen, a land creature does not get in, and a sea creature does not get into a normal pen
+wipe
+inpen 0 72
+inpen 0 79
+inpen 0 81
+penspot 0 0 12
+wait 6
+expect penned0 == 3
+throwin 0 0
+wait 2.5
+expect penned0 == 3
+throwin 0 73
+wait 2.5
+expect penned0 == 4
+throwin 1 73
+wait 2.5
+expect penned1 == 0
+throwin 1 0
+wait 2.5
+expect penned1 == 1
+save
+load
+expect penned0 == 4
+expect penned1 == 1

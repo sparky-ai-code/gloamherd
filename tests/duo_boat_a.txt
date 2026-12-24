@@ -1,0 +1,28 @@
+me Ann 0
+hostworld new
+god 3
+hour 12
+part 0 90
+part 1 90
+part 3 90
+part 4 90
+part 5 90
+part 6 90
+until players >= 2 25
+boat 0
+shoreline 268
+rest .5
+boat 1
+rest .5
+boat 2
+rest .3
+expect riding == 0
+rest 5
+hold fwd
+rest 4
+expect boatspeed > 5
+hold -fwd
+rest 2
+print boatspeed
+until players <= 1 40
+trouble

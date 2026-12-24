@@ -1,0 +1,15 @@
+new
+hour 11
+god 3
+peak 12 62 16 40
+shot 12_c
+peak 13 62 16 40
+shot 13_c
+peak 14 62 16 40
+shot 14_c
+peak 15 60 16 40
+shot 15_c
+peak 16 62 16 40
+shot 16_c
+peak 17 62 16 40
+shot 17_c

@@ -1,0 +1,11 @@
+new
+hour 11
+god 5
+bossown 12 0 40
+bossown 12 9 30
+bossown 13 0 40
+bossown 13 9 30
+bossown 14 0 40
+bossown 14 9 30
+bossown 15 0 40
+bossown 15 9 30

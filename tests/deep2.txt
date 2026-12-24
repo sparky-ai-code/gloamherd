@@ -1,0 +1,25 @@
+new
+hour 11
+god 4
+breathe
+moves 44 45 1
+moves 44 45 8
+# somebody who fights back can win, and gets what it drops
+shopset 3 8
+shopset 1 8
+relic 3 1
+relic 14 1
+relic 6 1
+relic 17 1
+down 44 0
+cave 2 11 200 2
+boss 44
+wait 1
+deepfight 150
+expect relics_2 == 0
+cave 2 0.5 0 0
+wait 1
+expect relics_2 == 1
+save
+load
+expect relics_2 == 1

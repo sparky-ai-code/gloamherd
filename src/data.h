@@ -9,14 +9,20 @@ constexpr int OUTER = CORAL;
 // Lands behind a wall of mist. Each has a keeper on the road, who counts as a boss of its own: numbers from BIOMES on.
 constexpr int LOCKED[] = {HOLLOW, HIGHFELL, FROST, FEN, CORAL, SUGAR, SAVANNA, JUNGLE, BONES, DRAGON, STARFALL, AURORA, HAUNT, BRASSWORKS, AUTUMN, BAMBOO, MIRROR, HEART};
 constexpr int WARDENS = int(std::size(LOCKED)), BOSSES = BIOMES + WARDENS;
-constexpr int landOf(int boss) { return boss < BIOMES ? boss : LOCKED[boss - BIOMES]; }
+enum { SB_CRAB = BOSSES, SB_EEL, SB_QUEEN, ALLBOSSES }; constexpr bool isDeep(int boss) { return boss >= BOSSES; } // the three in the caves under the sea
+constexpr int landOf(int boss) { return boss < BIOMES ? boss : boss < BOSSES ? LOCKED[boss - BIOMES] : int(CORAL); }
 constexpr int wardenOf(int land) { for (int k = 0; k < WARDENS; k++) if (LOCKED[k] == land) return BIOMES + k; return -1; }
 enum Food { PLUM, BUTTONCAP, BRINEROOT, VIOLETBERRY, PEPPER, GLOWCAP, PUFFPEAR, ICEBERRY, SUNDATE, PEACH, BOGBEAN, STEW, // from here on: the outer ring
-    SEAGRAPE, GUMBERRY, SUNMELON, MANGO, MARROW, EMBERFIG, STARFRUIT, FROSTAPPLE, MOONGOURD, COPPERNUT, ACORN, SHOOT, GLASSCHERRY, HEARTFRUIT, FOODS };
+    SEAGRAPE, GUMBERRY, SUNMELON, MANGO, MARROW, EMBERFIG, STARFRUIT, FROSTAPPLE, MOONGOURD, COPPERNUT, ACORN, SHOOT, GLASSCHERRY, HEARTFRUIT, REEFBERRY, KELPBULB, ABYSSPLUM, FOODS };
+constexpr bool isSeaFood(int f) { return f >= REEFBERRY; }
 enum Species { DEWLING, ROSLING, CONCHLING, AMETHLING, EMBLING, MOTHLING, NIMBLING, BOINGLING, MUNCHLING, PEBBLING, GRUMPLING, ZOOMLING, MAGLING, ZAPLING, LUMLING, COMETLING, PUFFLING, MIMLING, DIGLING,
     SNOWLING, PENGLING, CACTLING, SCARABLING, PETALING, BUZZLING, CROAKLING, BOGLING, SNOOZLING, COGLING, DRAKELING,
     STARFLING, JELLYLING, GUMLING, CUPLING, MANELING, STRETCHLING, MONKLING, SQUAWKLING, REXLING, BONELING, MAGMALING, PHOENLING, MOONLING, MARTLING, YETILING, AUROLING, BOOLING, PUMPLING, BOLTLING, TICKLING, FOXLING, HEDGELING, PANDALING, KOILING, FLAMLING, PRISMLING, VOIDLING, KINGLING,
-    PIRATELING, WIZLING, KNIGHTLING, NINJALING, CHEFLING, ASTROLING, ANGELING, IMPLING, VIKLING, BARDLING, UNILING, CAKELING, DISCOLING, RAINBLING, SPECIES };
+    PIRATELING, WIZLING, KNIGHTLING, NINJALING, CHEFLING, ASTROLING, ANGELING, IMPLING, VIKLING, BARDLING, UNILING, CAKELING, DISCOLING, RAINBLING,
+    FINLING, TURTLING, SEAHORLING, OTTERLING, CRABLING, LANTERLING, OCTOLING, WHALELING, PEARLING, LEVILING, SPECIES }; // from FINLING on: they live under water and need a water pen
+constexpr bool isSea(int sp) { return sp >= FINLING; }
+enum SeaZone { REEFS, KELPS, DEEPS, SEA_ZONES }; inline const char* const ZONE_NAME[SEA_ZONES] = {"Sunlit Reefs", "Kelp Forest", "Midnight Deep"}; inline const char* const ZONE_SUB[SEA_ZONES] = {"Home of the Finling, the Turtling and the Seahorling", "Home of the Otterling and the Crabling", "Home of the Lanterling, the Octoling and the Whaleling"};
+constexpr int SEA_HOME[] = {REEFS, REEFS, REEFS, KELPS, KELPS, DEEPS, DEEPS, DEEPS, -1, -1}; // where each of them lives
 constexpr int ANY_FOOD = 99;
 enum Kind : int8_t { K_NONE, K_FOOD, K_RUBY, K_LING, K_MAT, K_PART }; // materials and parts never sit in the bag, only in the satchel and the shed
 struct ItemId {
@@ -53,6 +59,9 @@ inline const FoodDef FD[FOODS] = {
     {"Sweet Shoot", BAMBOO, PATCH, {.66f, .84f, .34f}, {.16f, .34f, .10f}},
     {"Glass Cherry", MIRROR, BUSH, {.98f, .40f, .48f}, {.46f, .56f, .56f}},
     {"Heartfruit", HEART, TREE, {1.f, .16f, .34f}, {.14f, .05f, .20f}},
+    {"Reef Berry", CORAL, BUSH, {1.f, .42f, .30f}, {.86f, .22f, .46f}}, // these three grow under water
+    {"Kelp Bulb", CORAL, BUSH, {.66f, .84f, .16f}, {.18f, .40f, .10f}},
+    {"Abyss Plum", CORAL, BUSH, {.34f, .62f, 1.f}, {.22f, .30f, .86f}},
 };
 struct SpeciesDef {
     const char *name, *ruby; Biome biome; vec3 color, dark, rubyCol;
@@ -138,6 +147,16 @@ inline const SpeciesDef SP[SPECIES] = {
     {"Cakeling", "Party Ruby", SUGAR, {.98f, .74f, .80f}, {.58f, .30f, .38f}, {1.f, .60f, .70f}, 146, 610, 0.96f, false, GUMBERRY, SUNMELON, false},
     {"Discoling", "Disco Ruby", STARFALL, {.78f, .82f, .92f}, {.32f, .36f, .50f}, {1.f, .50f, 1.f}, 260, 1100, 0.70f, true, STARFRUIT, GLASSCHERRY, false},
     {"Rainbling", "Rainbow Ruby", HEART, {.96f, .60f, .76f}, {.44f, .24f, .52f}, {1.f, .86f, .96f}, 460, 2600, 1.04f, true, ANY_FOOD, -1, false},
+    {"Finling", "Clownfish Ruby", CORAL, {1.f, .42f, .08f}, {.56f, .14f, .02f}, {1.f, .46f, .12f}, 110, 440, 0.52f, true, REEFBERRY},
+    {"Turtling", "Shell Ruby", CORAL, {.42f, .68f, .34f}, {.16f, .30f, .12f}, {.36f, .92f, .52f}, 126, 500, 0.84f, true, REEFBERRY, SEAGRAPE},
+    {"Seahorling", "Ripple Ruby", CORAL, {.98f, .74f, .20f}, {.58f, .32f, .05f}, {1.f, .80f, .30f}, 134, 540, 0.64f, true, REEFBERRY},
+    {"Otterling", "River Ruby", CORAL, {.50f, .32f, .20f}, {.24f, .13f, .07f}, {.60f, .86f, 1.f}, 152, 620, 0.70f, true, KELPBULB},
+    {"Crabling", "Claw Ruby", CORAL, {.92f, .20f, .12f}, {.46f, .05f, .03f}, {1.f, .28f, .20f}, 164, 660, 0.72f, true, KELPBULB},
+    {"Lanterling", "Lure Ruby", CORAL, {.20f, .22f, .40f}, {.06f, .07f, .16f}, {.40f, 1.f, .92f}, 236, 980, 0.78f, true, ABYSSPLUM},
+    {"Octoling", "Ink Ruby", CORAL, {.62f, .26f, .72f}, {.28f, .08f, .36f}, {.86f, .42f, 1.f}, 252, 1040, 0.80f, true, ABYSSPLUM},
+    {"Whaleling", "Ocean Ruby", CORAL, {.24f, .44f, .72f}, {.08f, .18f, .36f}, {.24f, .60f, 1.f}, 300, 1300, 1.30f, true, ABYSSPLUM, KELPBULB},
+    {"Pearling", "Moonpearl Ruby", CORAL, {.96f, .90f, .96f}, {.56f, .44f, .62f}, {1.f, .92f, 1.f}, 270, 1120, 0.66f, true, REEFBERRY, KELPBULB, false},
+    {"Leviling", "Tempest Ruby", CORAL, {.08f, .56f, .62f}, {.02f, .22f, .32f}, {.20f, 1.f, .84f}, 520, 3000, 1.12f, true, ABYSSPLUM, REEFBERRY, false},
 };
 inline bool eats(int sp, int food) { const SpeciesDef& s = SP[sp]; return food == STEW || s.eatA == ANY_FOOD || food == s.eatA || food == s.eatB; }
 inline int favourite(int sp) { return SP[sp].eatA == ANY_FOOD ? PLUM : SP[sp].eatA; }
@@ -217,10 +236,21 @@ inline const GiftDef GIFT[SPECIES] = {
     {"The party", "Two layers, one candle. It is always somebody's birthday.", "Third Layer", "Everyone in its pen digests %.0f%% faster", {20, 30, 42, 58}},
     {"The disco ball", "Lights, spins, and nobody in the pen can stand still.", "Louder Bass", "Drops %.0f rubies every time", {3, 4, 5, 6}},
     {"The rainbow", "The rarest one in all the lands. Even the gloom smiles when it flies by.", "Every Colour", "Drops %.0f rubies every time", {3, 4, 6, 8}},
+    {"The little stripe", "Darts about all day and cheers on the whole pool.", "Brighter Stripes", "%.0f%% chance of a bonus ruby for its whole pen", {7, 11, 15, 21}},
+    {"The old soul", "A hundred years old and never in a hurry. Its calm makes everybody eat less.", "Slower Strokes", "Everyone in its pen stays full %.0f%% longer", {30, 46, 68, 95}},
+    {"The dainty one", "Dances up and down in the current. The others try to keep time.", "Longer Curls", "Its pen makes rubies %.0f%% faster", {18, 27, 38, 52}},
+    {"The clown", "Rolls, loops and plays with shells. There is usually a coin in one of them.", "Bigger Shells", "Digs up %.0f coins at a time", {70, 120, 190, 290}},
+    {"The collector", "Walks sideways over the ground and pinches whatever looks useful.", "Stronger Claws", "Finds a raw material every %.0f seconds", {66, 48, 34, 22}},
+    {"The deep light", "Its lamp drives away the darkest dark. Take it diving.", "Brighter Lure", "Lights up %.0f steps around it", {18, 23, 29, 38}},
+    {"The genius", "Eight arms, three hearts and a plan for every one of them.", "Quicker Arms", "%.0f%% chance of a bonus ruby", {55, 75, 100, 130}},
+    {"The gentle giant", "Hums so low that you feel it in your boots.", "Deeper Song", "Drops %.0f rubies every time", {2, 3, 4, 6}},
+    {"The treasure", "It shines from inside. Buyers cannot stop looking.", "Smoother Shine", "You get %.0f%% more for every ruby", {10, 14, 20, 28}},
+    {"The storm of the sea", "Sailors tell stories about its mother. It only wants to play.", "Longer Coils", "Drops %.0f rubies every time", {4, 5, 7, 9}},
 };
 // Most of the outer ring moves in a way of its own, but its gift works like that of an older friend. gives names that friend.
 inline const int GIVES[SPECIES - DRAKELING - 1] = {ROSLING, MOTHLING, MAGLING, SNOWLING, ZOOMLING, BUZZLING, BOINGLING, SCARABLING, GRUMPLING, DIGLING, PEBBLING, COMETLING, LUMLING, MIMLING, ZAPLING, NIMBLING, CONCHLING, EMBLING, COGLING, PEBBLING, BOGLING, CACTLING, PENGLING, PETALING, DEWLING, AMETHLING, AMETHLING, ROSLING,
-    DIGLING, BUZZLING, GRUMPLING, ZAPLING, MUNCHLING, SCARABLING, DEWLING, DRAKELING, SNOOZLING, ZOOMLING, ROSLING, EMBLING, COMETLING, COMETLING};
+    DIGLING, BUZZLING, GRUMPLING, ZAPLING, MUNCHLING, SCARABLING, DEWLING, DRAKELING, SNOOZLING, ZOOMLING, ROSLING, EMBLING, COMETLING, COMETLING,
+    ROSLING, SNOWLING, ZOOMLING, DIGLING, BOGLING, LUMLING, AMETHLING, COMETLING, SCARABLING, COMETLING};
 inline int gives(int sp) { return sp <= DRAKELING ? sp : GIVES[sp - DRAKELING - 1]; }
 struct Recipe { int a, b, out; };
 // Exact pairs come first. After that every wild creature counts as its relative among the first seven, and every pair of those makes something.
@@ -238,13 +268,13 @@ inline int kin(int sp) { // -1 for the combined ones
     case STRETCHLING: case MONKLING: case FOXLING: case HEDGELING: return DEWLING; case BONELING: case BOOLING: case PUMPLING: case VOIDLING: return MOTHLING; case REXLING: case YETILING: case MARTLING: case BOLTLING: case TICKLING: case PRISMLING: return AMETHLING; default: return sp <= NIMBLING ? sp : -1; }
 }
 inline int mixOf(int a, int b) { // -1 when nothing comes of it
-    if (a == b) return -1; for (auto& r : RECIPES) if ((r.a == a && r.b == b) || (r.a == b && r.b == a)) return r.out;
+    if (a == b) return -1; if (isSea(a) || isSea(b)) { if (!isSea(a) || !isSea(b) || a >= PEARLING || b >= PEARLING) return -1; return (a == WHALELING && (b == OCTOLING || b == LANTERLING)) || (b == WHALELING && (a == OCTOLING || a == LANTERLING)) ? LEVILING : PEARLING; } for (auto& r : RECIPES) if ((r.a == a && r.b == b) || (r.a == b && r.b == a)) return r.out;
     int ka = kin(a), kb = kin(b);
     if (ka < 0 && kb < 0) return a == COMETLING || b == COMETLING ? -1 : COMETLING; // any two different combined ones
     for (auto& r : RECIPES) if ((r.a == ka && r.b == kb) || (r.a == kb && r.b == ka)) return r.out;
     return -1;
 }
-inline int mixCost(int out) { return out == COMETLING ? 2500 : out == RAINBLING ? 150000 : out > DRAKELING ? 40 * SP[out].rubyValue : 60 + 6 * SP[out].rubyValue; }
+inline int mixCost(int out) { return out == COMETLING ? 2500 : out == RAINBLING ? 150000 : out == LEVILING ? 120000 : out > DRAKELING ? 40 * SP[out].rubyValue : 60 + 6 * SP[out].rubyValue; }
 // Always well above the most a creature can sell for (about twice its value), so breeding buys company, not profit.
 inline int breedCost(int sp) { return 1000 + 25 * SP[sp].lingValue; }
 inline int trainCost(int sp, int level) { const float k[3] = {1, 2.4f, 5}; return int((60 + 9 * SP[sp].rubyValue) * k[level] / 10) * 10; }
@@ -320,14 +350,23 @@ inline const LandLook LOOK[BIOMES] = {
     {0, .26f, .52f, .75f, 0, 0, 0, 0, 0, {}, {}}, {2, .16f, .42f, .60f, 0, 0, 0, 1, 1, {}, {}}, {5, .22f, .55f, .75f, 0, 0, 0, 0, 0, {}, {}}, {4, .13f, .48f, .75f, 1, 0, 0, 0, 0, {1.6f, .36f, .05f}, {}},
     {5, .20f, .60f, .75f, 0, 0, 0, 0, 0, {}, {}}, {0, .24f, .66f, .75f, 0, 0, 0, 0, 0, {}, {}}, {8, .11f, .34f, .75f, 0, 0, 1, 0, 0, {}, {}}, {2, .10f, .40f, .75f, 0, 0, 0, 1, 0, {}, {}},
     {9, .30f, .50f, .75f, 0, 1, 0, 0, 0, {.80f, .34f, .44f}, {.92f, .62f, .66f}}, {5, .21f, .78f, .75f, 0, 0, 0, 0, 0, {}, {}},
-    {2, .14f, .40f, .60f, 0, 0, 0, .6f, .8f, {}, {}}, {0, .30f, .36f, .75f, 0, 1, 0, 0, 0, {.98f, .86f, .90f}, {.62f, .80f, .92f}}, {5, .20f, .92f, .75f, 0, 0, 0, 0, 0, {}, {}}, {9, .24f, .84f, .75f, 0, .6f, 0, 0, 0, {.16f, .30f, .06f}, {.30f, .20f, .05f}},
+    {2, .14f, .40f, .60f, 0, 0, 0, .6f, .8f, {}, {}}, {15, .22f, .36f, .75f, 0, 1, 0, 0, .8f, {.98f, .36f, .56f}, {.36f, .72f, .98f}}, {5, .20f, .92f, .75f, 0, 0, 0, 0, 0, {}, {}}, {9, .24f, .84f, .75f, 0, .6f, 0, 0, 0, {.16f, .30f, .06f}, {.30f, .20f, .05f}},
     {4, .10f, .40f, .75f, 0, 0, 0, .3f, .8f, {}, {}}, {4, .12f, .40f, .75f, 1.15f, 0, 0, 0, .5f, {1.8f, .30f, .04f}, {}}, {3, .11f, .34f, .75f, .45f, 0, 0, 0, .6f, {.30f, .34f, 1.5f}, {}}, {8, .10f, .32f, .75f, 0, 0, 1, 0, .9f, {}, {}},
-    {9, .24f, .58f, .75f, 0, .7f, 0, 0, 0, {.36f, .16f, .05f}, {.22f, .12f, .10f}}, {4, .16f, .36f, .75f, 0, 0, 0, 0, .7f, {}, {}}, {9, .30f, .50f, .75f, 0, 1, 0, 0, 0, {.80f, .24f, .04f}, {.90f, .56f, .08f}}, {5, .22f, .46f, .75f, 0, .5f, 0, 0, 0, {.40f, .46f, .14f}, {.56f, .50f, .22f}},
-    {8, .07f, .30f, .45f, 0, 0, .5f, .8f, 1, {}, {}}, {4, .11f, .50f, .75f, .8f, 0, 0, 0, .3f, {1.5f, .06f, .34f}, {}},
+    {9, .24f, .58f, .75f, 0, .7f, 0, 0, 0, {.36f, .16f, .05f}, {.22f, .12f, .10f}}, {14, .12f, .36f, .85f, 0, 0, 0, 0, .9f, {}, {}}, {9, .30f, .50f, .75f, 0, 1, 0, 0, 0, {.80f, .24f, .04f}, {.90f, .56f, .08f}}, {5, .22f, .46f, .75f, 0, .5f, 0, 0, 0, {.40f, .46f, .14f}, {.56f, .50f, .22f}},
+    {10, .045f, .30f, .60f, 0, 0, .5f, .8f, 1, {}, {}}, {4, .11f, .50f, .75f, .8f, 0, 0, 0, .3f, {1.5f, .06f, .34f}, {}},
 };
-enum Attack { A_SLAM = 1, A_VOLLEY = 2, A_RING = 4, A_CHARGE = 8, A_SUMMON = 16, A_STRIKE = 32, A_SPIRAL = 64, A_RAIN = 128 };
+// The steep parts: which texture, how large, and a second colour that lies in bands through the rock.
+struct LandWall { float layer, scale; vec3 band; float bands = 0, width = 3; };
+inline const LandWall CLIFF[BIOMES] = {
+    {3, .12f, {}}, {11, .09f, {.62f, .48f, .30f}, .7f, 2.6f}, {13, .10f, {.42f, .16f, .62f}, .75f, 3.4f}, {12, .11f, {.20f, .07f, .05f}, .4f, 4}, {5, .13f, {.05f, .26f, .28f}, .7f, 2.4f}, {11, .07f, {.42f, .40f, .44f}, .6f, 5},
+    {13, .08f, {.28f, .54f, .78f}, .75f, 5.6f}, {11, .085f, {.62f, .20f, .08f}, .9f, 3.2f}, {10, .10f, {.92f, .52f, .08f}, .9f, 1.5f}, {5, .13f, {.16f, .13f, .06f}, .6f, 1.4f},
+    {11, .12f, {.86f, .50f, .42f}, .6f, 1.6f}, {15, .16f, {.98f, .84f, .74f}, .95f, 1.9f}, {3, .07f, {.62f, .34f, .16f}, .5f, 4}, {11, .10f, {.10f, .24f, .06f}, .85f, 3.7f}, {11, .08f, {.86f, .72f, .52f}, .9f, 2.2f}, {12, .10f, {.34f, .05f, .03f}, .7f, 3.7f},
+    {3, .10f, {.20f, .18f, .44f}, .7f, 3}, {13, .10f, {.14f, .62f, .56f}, .8f, 4.4f}, {3, .12f, {.22f, .13f, .30f}, .7f, 1.9f}, {14, .16f, {.52f, .34f, .13f}, .85f, 2.9f}, {11, .10f, {.46f, .22f, .08f}, .7f, 2.4f}, {5, .14f, {.20f, .26f, .08f}, .7f, 2.3f},
+    {13, .12f, {.88f, .74f, .84f}, .7f, 4}, {12, .10f, {.44f, .03f, .12f}, .7f, 2.6f},
+};
+enum Attack { A_SLAM = 1, A_VOLLEY = 2, A_RING = 4, A_CHARGE = 8, A_SUMMON = 16, A_STRIKE = 32, A_SPIRAL = 64, A_RAIN = 128, A_OWN = 256, A_SKY = 512 }; // own: the move only this boss knows. sky: for whoever flies
 struct BossDef { const char *name, *perk; float hp; vec3 col, dark; float size, dmg; int attacks, coins; };
-inline const BossDef BOSS[BOSSES] = {
+inline const BossDef BOSS[ALLBOSSES] = {
     {"Old Bramblemaw", "+15% ruby prices", 900, {.16f, .30f, .12f}, {.05f, .11f, .05f}, 2.7f, 16, A_SLAM | A_SUMMON, 600},
     {"The Brinehulk", "+8 space in every bag slot", 1900, {.12f, .33f, .38f}, {.04f, .13f, .18f}, 3.0f, 18, A_SLAM | A_VOLLEY | A_RING, 1100},
     {"The Geode Queen", "Creatures make rubies 30% faster", 3000, {.42f, .14f, .62f}, {.16f, .04f, .28f}, 3.0f, 21, A_VOLLEY | A_RING | A_STRIKE, 1800},
@@ -371,15 +410,19 @@ inline const BossDef BOSS[BOSSES] = {
     {"Reedward", "Breeding costs 25% less", 26400, {.46f, .72f, .36f}, {.1f, .1f, .1f}, 3.3f, 28, A_SPIRAL | A_SLAM, 6000},
     {"Glassward", "Creatures stay full 30% longer", 28800, {.86f, .82f, .94f}, {.1f, .1f, .1f}, 3.3f, 28, A_VOLLEY | A_STRIKE | A_RING, 6500},
     {"The Last Keeper", "+50% spark damage", 156800, {.80f, .10f, .30f}, {.1f, .1f, .1f}, 4.2f, 40, A_SLAM | A_CHARGE | A_SPIRAL | A_RAIN, 60000},
+    // The ones in the caves under the sea.
+    {"Titan Pincer", "+60 health", 9000, {.86f, .22f, .08f}, {.30f, .06f, .03f}, 3.1f, 24, 0, 9000},
+    {"Mother Galvana", "Water pens make rubies 60% faster", 15000, {.20f, .82f, .52f}, {.04f, .24f, .16f}, 2.5f, 28, 0, 18000},
+    {"The Drowned Queen", "You never run out of air", 32000, {.46f, .24f, .80f}, {.12f, .05f, .26f}, 4.0f, 34, 0, 45000},
 };
 // The one thing each of them drops. Its power is the perk above.
-inline const char* const RELIC[BOSSES] = {"Bramble Crown", "Brine Anchor", "Geode Heart", "Ember Fang", "Unlit Candle", "Storm Circlet", "Rime Tusks", "Gulper's Hourglass", "Petal Fan", "Bog Lantern", "Tide Pearl", "Gumdrop Scepter", "Golden Mane", "Canopy Drum", "Old Jawbone", "Smolder Scale", "Star Shard", "Northern Prism", "Hollow Grin", "Regulator's Watch", "Harvest Antlers", "Jade Coil", "Glass Mask", "Gloam Heart",
-    "Dusk Key", "Gale Feather", "Frost Ring", "Mud Idol", "Coral Flute", "Sugar Heart", "Sun Coin", "Vine Whip", "Bone Dice", "Dragon Eye", "Comet Bottle", "Aurora Brooch", "Spirit Jar", "Brass Key", "Golden Acorn", "Reed Pipes", "Silver Mirror", "Crimson Seal"};
+inline const char* const RELIC[ALLBOSSES] = {"Bramble Crown", "Brine Anchor", "Geode Heart", "Ember Fang", "Unlit Candle", "Storm Circlet", "Rime Tusks", "Gulper's Hourglass", "Petal Fan", "Bog Lantern", "Tide Pearl", "Gumdrop Scepter", "Golden Mane", "Canopy Drum", "Old Jawbone", "Smolder Scale", "Star Shard", "Northern Prism", "Hollow Grin", "Regulator's Watch", "Harvest Antlers", "Jade Coil", "Glass Mask", "Gloam Heart",
+    "Dusk Key", "Gale Feather", "Frost Ring", "Mud Idol", "Coral Flute", "Sugar Heart", "Sun Coin", "Vine Whip", "Bone Dice", "Dragon Eye", "Comet Bottle", "Aurora Brooch", "Spirit Jar", "Brass Key", "Golden Acorn", "Reed Pipes", "Silver Mirror", "Crimson Seal", "Titan Claw", "Storm Fang", "Sea Crown"};
 // Land beside the yard, sold one field at a time. The price depends on how many you already have, not on which one you pick.
 inline const char* const FIELD_NAME[16] = {"Northwest field", "Northeast field", "Southwest field", "Southeast field", "Far northwest field", "Far southwest field", "Far southeast field", "Outer southwest field", "Outer northwest field", "Lakeside field", "Clover field", "Sunrise field", "Roadside field", "Hilltop field", "Sunset field", "Windy field"};
 inline const int FIELD_COST[16] = {800, 2000, 4000, 7000, 12000, 18000, 26000, 36000, 48000, 62000, 78000, 96000, 116000, 138000, 162000, 190000}; // each one costs more, whichever comes first
 struct PenUpgrade { const char *name, *desc; int cost, needs = -1; }; // needs: another upgrade that has to come first
-enum { PU_TWIN, PU_ROOM, PU_FEEDER, PU_COLLECT, PU_MUSIC, PU_SILO, PU_HUGE, PEN_UPGRADES };
+enum { PU_TWIN, PU_ROOM, PU_FEEDER, PU_COLLECT, PU_MUSIC, PU_SILO, PU_HUGE, /* only for water pens */ PU_PUMP, PU_LAMP, PEN_UPGRADES };
 inline const PenUpgrade PEN_UP[PEN_UPGRADES] = {
     {"Twin Rubies", "Double the rubies, every time", 450},
     {"Bigger Pen", "Room for 12 instead of 6", 300},
@@ -387,12 +430,23 @@ inline const PenUpgrade PEN_UP[PEN_UPGRADES] = {
     {"Ruby Collector", "Gathers rubies into a chest", 420},
     {"Music Box", "They make rubies 40% faster", 520},
     {"Giant Feeder", "Holds 400 food, enough for days", 900, PU_FEEDER},
-    {"Giant Pen", "Room for 20", 1100, PU_ROOM},
+    {"Giant Pen", "Room for 20", 1100, PU_ROOM}, {"", "", 0}, {"", "", 0},
+};
+inline const PenUpgrade TANK_UP[PEN_UPGRADES] = { // the same places in the list, made for the sea
+    {"Pearl Oysters", "Double the rubies, every time", 1200},
+    {"Deeper Basin", "Room for 12 instead of 6", 900},
+    {"Current Feeder", "Holds 60 food and washes it to them", 950},
+    {"Bubble Collector", "Bubbles carry the rubies into a chest", 1050},
+    {"Coral Garden", "Living coral. They make rubies 40% faster", 1400},
+    {"Plankton Silo", "Holds 400 food, enough for days", 2200, PU_FEEDER},
+    {"Ocean Basin", "Room for 20", 2800, PU_ROOM},
+    {"Tide Pump", "Fresh water. They stay full 50% longer", 1900},
+    {"Moon Lamp", "30% chance of a bonus ruby for everyone", 3400},
 };
 enum { GU_SOIL, GU_WATER, GU_ROOTS, GARDEN_UPGRADES };
 inline const PenUpgrade GARDEN_UP[GARDEN_UPGRADES] = {
     {"Rich Soil", "Twice the fruit", 260}, {"Dew Sprinkler", "Fruit ripens 50% faster", 220}, {"Deep Roots", "Trees grow up at once", 180}};
-enum { SU_BAG, SU_HEART, SU_WIND, SU_SPARK, SU_HORN, SU_DEAL, SU_LANTERN, SU_MASK, SU_BOOTS, SU_COAT, SU_POCKET, SU_GLOVES, SU_JETPACK, SHOP_UPGRADES };
+enum { SU_BAG, SU_HEART, SU_WIND, SU_SPARK, SU_HORN, SU_DEAL, SU_LANTERN, SU_MASK, SU_BOOTS, SU_COAT, SU_POCKET, SU_GLOVES, SU_JETPACK, SU_HELMET, SHOP_UPGRADES };
 struct ShopUpgrade { const char *name, *desc; int max; int cost[8]; };
 inline constexpr ShopUpgrade SHOP[SHOP_UPGRADES] = {
     {"Deeper Bag", "More space in every slot, up to 127", 7, {200, 600, 1500, 3500, 6000, 10000, 16000}},
@@ -408,6 +462,7 @@ inline constexpr ShopUpgrade SHOP[SHOP_UPGRADES] = {
     {"Extra Pocket", "One more bag slot, on keys 6 and 7", 2, {1200, 4000}},
     {"Work Gloves", "+1 raw material with every hit", 4, {700, 2600, 9000, 28000}},
     {"Jetpack", "Hold Space in the air to fly. Everybody gets one", 3, {100000, 180000, 300000}},
+    {"Diving Helmet", "Hold your breath much longer. Treasure lies under golden bubbles", 3, {1800, 9000, 40000}},
 };
 // Every level of an upgrade has a finish of its own, from plain (0) over copper, brass, steel, gold, jade, sapphire and amethyst to opal (8). The first level is always copper and the last one always opal.
 inline int finishOf(int level, int most) { return level <= 0 ? 0 : most <= 1 ? 4 : 1 + ((level - 1) * 7 + (most - 1) / 2) / (most - 1); }
@@ -432,6 +487,8 @@ inline const PartDef PART[PARTS] = {
     {"Glue", "Stir until it is sticky", {.98f, .70f, .26f}, {{MT_SAP, 3}}, {J_STIR}},
     {"Glass", "Melt it slowly", {.62f, .88f, .90f}, {{MT_SAND, 4}}, {J_HEAT}},
     {"Power Core", "Melt it, cut it, stir in the glow", {.46f, .84f, 1.f}, {{MT_SHARD, 4}, {MT_SAP, 1}}, {J_HEAT, J_HAMMER, J_STIR}}};
+constexpr int BOATS = 3, SEATS = 3; struct BoatDef { const char *name, *about; float speed; std::vector<Need> need; }; // one driver and two more
+inline const BoatDef BOAT[BOATS] = {{"Rowing Boat", "Small and simple. It floats", 11, {{PA_PLANK, 6}, {PA_ROPE, 4}, {PA_GLUE, 2}}}, {"Sailing Boat", "A big sail and a lamp at the bow", 17, {{PA_PLANK, 10}, {PA_ROPE, 8}, {PA_GEAR, 4}, {PA_GLASS, 2}}}, {"Storm Runner", "Power cores push it over the waves", 26, {{PA_PLANK, 12}, {PA_GEAR, 10}, {PA_GLASS, 4}, {PA_CORE, 3}}}};
 enum MachineKind { MA_RAIN, MA_FEED, MA_PICK, MA_CART, MA_KETTLE, MA_DRILL, MACHINES };
 struct MachineDef { const char *name, *about, *effect; std::vector<Need> need; float val[3]; };
 inline const MachineDef MACH[MACHINES] = {
@@ -447,7 +504,7 @@ inline int partsTotal(int m, int level) { int n = 0; for (int p = 0; p < PARTS; 
 inline int partAt(int m, int level, int k) { for (int p = 0; p < PARTS; p++) { int n = partsFor(m, level, p); if (k < n) return p; k -= n; } return -1; } // the k-th part to nail on
 constexpr int SATCHEL = 80, NAILS = 2, STEW_FOODS = 3;
 constexpr int YARD_PLOTS = 8, FIELDS = 16, FIELD_PLOTS = 4, PLOTS = YARD_PLOTS + FIELDS * FIELD_PLOTS, SLOTS = 6; // four bag slots to begin with, two more from the workshop
-constexpr float PEN_HALF = 7.f;
+constexpr float PEN_HALF = 7.f, TANK_TOP = 3.5f; // how high the water stands in a water pen
 constexpr float DAY_SECONDS = 14 * 60.f;
 // A meal keeps a creature busy until HUNGER_EAT, about six minutes. Until then it drops a ruby every RUBY_SECONDS.
 constexpr float HUNGER_SECONDS = 15 * 60.f, HUNGER_EAT = .4f, RUBY_SECONDS = 45, STEW_FULL = -1.2f; constexpr int PEN_FLOOR = 60;

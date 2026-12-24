@@ -1,0 +1,14 @@
+new
+hour 11
+breathe
+wait 1
+zoneat 0 1 3
+wait 1
+heavy
+zoneat 1 1 4
+wait 1
+heavy
+boss 42
+cave 0 10 200 3
+wait 1
+heavy

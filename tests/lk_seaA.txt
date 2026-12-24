@@ -1,0 +1,15 @@
+new
+hour 12
+seacount
+sink 0 0 13 4
+wait .3
+shot s0
+sink 0 1 14 5
+wait .3
+shot s1
+sink 0 2 14 5
+wait .3
+shot s2
+sink 2 1 9 2
+wait .3
+shot s3

@@ -1,0 +1,10 @@
+new
+hour 13
+lineup 0 6 0 0 19
+shot a0
+lineup 6 6 0 0 19
+shot a1
+lineup 12 6 0 0 19
+shot a2
+lineup 18 6 0 0 19
+shot a3

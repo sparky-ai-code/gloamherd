@@ -1,0 +1,29 @@
+new
+hour 11
+breathe
+zoneat 0 1 3
+wait 8
+lookwild -1
+wait .3
+shot w0
+zoneat 0 4 3
+wait 8
+lookwild -1
+wait .3
+shot w1
+zoneat 1 1 4
+wait 9
+lookwild -1
+wait .3
+shot w2
+zoneat 2 1 4
+wait 9
+lookwild -1
+wait .3
+shot w3
+lookfruit 28
+wait .4
+shot w4
+over 0 0
+wait .5
+shot w5

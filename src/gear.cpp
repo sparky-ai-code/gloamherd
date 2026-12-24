@@ -121,8 +121,16 @@ Picture pictureOf(int cell) {
         case SU_COAT: add(ME_STAND); add(ME_COAT, 0, coat); add(ME_COATTRIM, f); view({0, 1.14f, .08f}, .70f, .45f, .08f); break;
         case SU_POCKET: for (int k = 0; k <= cell - c; k++) add(ME_POUCH + k, f); view(cell == c ? vec3{-.150f, -.105f, .062f} : vec3{-.140f, -.110f, .118f}, cell == c ? .095f : .135f, 1.42f, .15f); break;
         case SU_GLOVES: add(ME_GLOVE, f); add(ME_SLEEVE, 0, coat); view({-.275f, -.235f, -.24f}, .235f, .9f, .25f); break;
+        case SU_HELMET: add(ME_RANCHER); add(ME_COAT, 0, coat); add(ME_HELMET, f); view({0, 1.58f, .02f}, .42f, .45f, .08f); break;
         default: add(ME_JETPACK, f, coat); view({.05f, 1.10f, -.28f}, .47f, PI + .55f, .15f); } }
-    if (cell >= IC_PEN0 && cell < IC_PEN0 + PEN_UPGRADES) switch (cell - IC_PEN0) {
+    if (cell >= IC_BOAT0 && cell < IC_BOAT0 + BOATS) { add(ME_BOAT0 + cell - IC_BOAT0); view({0, 1.45f, 0}, cell == IC_BOAT0 ? 2.5f : 3.0f, 1.05f, .22f); }
+    if (cell >= IC_TANK0 && cell < IC_TANK0 + PEN_UPGRADES) switch (const vec3 sea{.10f, .74f, .92f}; cell - IC_TANK0) {
+        case PU_TWIN: add(ME_CLAM); add(ME_CLAMLID); add(ME_PEARL, 0, {1.f, .55f, .70f}, {0, .22f, .35f}, 0, {1.5f, 1.5f, 1.5f}); view({0, .25f, .1f}, 1.0f, .5f, .35f); break;
+        case PU_ROOM: case PU_HUGE: add(ME_PENPOST, 0, sea); add(ME_PENCROWN, cell - IC_TANK0 == PU_HUGE ? 3.f : 1.f); view({0, 3.15f, 0}, 1.25f, .4f, .12f); break;
+        case PU_FEEDER: case PU_SILO: add(ME_FEEDER, cell - IC_TANK0 == PU_SILO ? 3.f : 1.f, sea); view({0, 1.15f, 0}, cell - IC_TANK0 == PU_SILO ? 1.38f : 1.75f, .4f, .2f); break;
+        case PU_COLLECT: add(ME_CHEST, 2); add(ME_STARFISH, 0, {.98f, .46f, .22f}, {.35f, .86f, 0}, 0, {.5f, .5f, .5f}); view({0, .42f, 0}, .76f, .5f, .35f); break; case PU_MUSIC: add(ME_CORAL, 0, {.98f, .30f, .45f}); add(ME_BRAINCORAL, 0, {.98f, .62f, .16f}, {.8f, 0, .5f}, 0, {.6f, .6f, .6f}); add(ME_TUBES, 0, {.46f, .30f, .98f}, {-.8f, 0, .4f}, 0, {.7f, .7f, .7f}); view({0, .7f, 0}, 1.35f, .3f, .25f); break;
+        case PU_PUMP: add(ME_SPRINKLER, 6, {1, 1, 1}); view({0, 1.12f, 0}, 1.32f, .3f, .22f); break; default: add(ME_PEARL, 0, {.80f, .90f, 1.f}, {0, 0, 0}, 0, {3, 3, 3}); view({0, 0, 0}, 1.5f, .3f, .2f); }
+    if (cell >= IC_PEN0 && cell < IC_PEN0 + PU_PUMP) switch (cell - IC_PEN0) {
         case PU_TWIN: add(ME_PENPOST, 0, {.16f, .68f, .62f}); add(ME_PENCROWN); add(ME_RUBY, 0, {.95f, .16f, .30f}, {0, 4.42f, 0}, .4f, {1.7f, 1.7f, 1.7f}); view({0, 3.95f, 0}, .92f, .4f, .15f); break;
         case PU_ROOM: case PU_HUGE: add(ME_PENPOST, 0, {.16f, .68f, .62f}); add(ME_PENCROWN, penFinish(cell - IC_PEN0)); view({0, 3.15f, 0}, 1.25f, .4f, .12f); break;
         case PU_FEEDER: case PU_SILO: add(ME_FEEDER, penFinish(cell - IC_PEN0)); view({0, 1.15f, 0}, cell - IC_PEN0 == PU_SILO ? 1.38f : 1.75f, .4f, .2f); break;
@@ -132,6 +140,6 @@ Picture pictureOf(int cell) {
         case GU_WATER: add(ME_SPRINKLER, 6); view({0, 1.12f, 0}, 1.32f, .3f, .22f); break; default: add(ME_ROOTS); add(ME_PLANT_TREE, 0, {.14f, .44f, .14f}); view({0, 1.0f, 0}, 1.75f, .3f, .32f); }
     if (cell >= IC_MACH0 && cell < IC_MACH0 + MACHINES * 3) { const int m = (cell - IC_MACH0) / 3; const float f = float(finishOf((cell - IC_MACH0) % 3 + 1, 3)); const Mesh& M = g_mesh[ME_MACH0 + m * 4 + 3]; add(ME_MACH0 + m * 4 + 3, f); if (m != MA_CART) add(ME_MTOP0 + m, f); view({0, M.top / 2, 0}, 1 / std::min(1.75f / M.top, .92f / M.wide), PI + .55f, .22f); }
     if (cell >= IC_WIDE0 && cell < IC_WIDE0 + WIDTHS - 1) house(cell - IC_WIDE0 + 1, 0); if (cell >= IC_TALL0 && cell < IC_TALL0 + TALLEST) house(0, cell - IC_TALL0 + 1);
-    if (cell >= IC_RELIC0) { add(ME_RELIC0 + cell - IC_RELIC0); view({0, .37f, 0}, .42f, .35f, .22f); }
+    if (cell >= IC_RELIC0 && cell < IC_BOAT0) { add(ME_RELIC0 + cell - IC_RELIC0); view({0, .37f, 0}, .42f, .35f, .22f); }
     return P;
 }

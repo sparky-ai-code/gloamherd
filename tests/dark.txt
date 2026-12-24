@@ -1,0 +1,4 @@
+new
+tp -300 -425
+darkness 4
+tp 0 0

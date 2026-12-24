@@ -1,0 +1,3 @@
+new
+god 3
+endure 14 0 7

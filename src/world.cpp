@@ -1,4 +1,4 @@
-#include "world.h"
+#include "lands.h"
 #include <map>
 #include <thread>
 World g_world;
@@ -18,24 +18,9 @@ static void rawWeights(float x, float z, float w[BIOMES]) {
     std::fill(w, w + BIOMES, 0.f); for (int i = 0; i < OUTER; i++) t += w[i] = expf(-(d[i] - best) / 15.f);
     for (int i = 0; i < OUTER; i++) w[i] /= t;
 }
-static float ridged(float x, float z, int seed) { return 1 - fabsf(fbm(x, z, 4, 0, seed) * 2 - 1); }
 static float rawHeight(float x, float z, const float w[BIOMES]) {
-    float n = fbm(x * .011f, z * .011f, 4, 0, 1), big = fbm(x * .0045f, z * .0045f, 3, 0, 5);
-    float h[BIOMES];
-    h[MEADOW] = 2.2f + 9 * n * big * 1.7f;
-    h[SHORE] = 1.0f + 3.4f * n;
-    h[VIOLET] = 5 + 15 * powf(ridged(x * .012f, z * .012f, 31), 2.2f) * big * 1.7f;
-    float c = 9 + 26 * fbm(x * .0085f, z * .0085f, 3, 0, 41), step = 5.5f, k = floorf(c / step), f = c / step - k;
-    h[CINDER] = (k + smooth(.62f, 1.f, f)) * step + n * 1.2f;
-    h[HOLLOW] = 4 + 12 * n * big;
-    h[HIGHFELL] = 27 + 26 * big + 7 * n;
-    h[FROST] = 7 + 20 * big + 26 * powf(ridged(x * .0075f, z * .0075f, 131), 3.f) * big + 2.5f * n;
-    float du = ridged(x * .0052f + z * .0026f + n * .22f, z * .0125f - x * .004f, 133); // long dunes lying across the wind
-    h[DUNES] = 2.6f + 13 * du * du * (.35f + big) + 2.2f * n;
-    h[BLOSSOM] = 3.2f + 13 * n * big * 1.6f;
-    h[FEN] = -1.9f + 5.4f * n; // a third of it lies under water
     float s = 0;
-    for (int i = 0; i < OUTER; i++) s += w[i] * h[i];
+    for (int i = 0; i < OUTER; i++) if (w[i] > .004f) s += w[i] * landShape(i, x, z);
     // Coastline: ellipse with noise, cut early in the south for the beach.
     float r = hypotf(x * 1.0f, (z + 40) * 1.03f) + (fbm(x * .01f, z * .01f, 3, 0, 61) - .5f) * 90;
     float edge = smooth(600, 690, r);
@@ -119,7 +104,7 @@ void World::carve(Rng& r, PoolKind kind, Biome b, int want, float rmin, float rm
         for (int tries = 0, made = 0; tries < 3000 && made < want; tries++) {
             float x = BI[b].cx + r.f(-190, 190), z = BI[b].cz + r.f(-190, 190), rad = r.f(rmin, rmax);
             float w[BIOMES]; weights(x, z, w); if (height(x, z) < 1.5f && b >= OUTER) continue;
-            if (w[b] < .93f || dist2d(arena[b], {x, 0, z}) < rad + 34 || normal(x, z).y < .93f) continue;
+            if (w[b] < .93f || inClimb(x, z, rad + 8) || dist2d(arena[b], {x, 0, z}) < rad + 34 || normal(x, z).y < .93f) continue;
             bool ok = true; if (b >= OUTER) for (int k = BIOMES; k < BOSSES; k++) ok = ok && dist2d(arena[k], {x, 0, z}) > rad + 24;
             for (float a = 0; a < TAU; a += .5f) for (float q = .5f; q <= 1.6f; q += .5f) ok = ok && path(x + cosf(a) * (rad * q + 4), z + sinf(a) * (rad * q + 4)) < .02f;
             for (auto& o : pools) ok = ok && hypotf(o.x - x, o.z - z) > o.r + rad + 14;
@@ -139,7 +124,7 @@ void World::carve(Rng& r, PoolKind kind, Biome b, int want, float rmin, float rm
 void World::generate() {
     grid = INNER_GRID; half = INNER_HALF; nb = int(2 * half / 16); lands = OUTER; gates.clear(); islets.clear();
     h.assign(size_t(grid * grid), 0); landI.assign(size_t(grid * grid * MIX), 0); landW.assign(size_t(grid * grid * MIX), 0); way.assign(size_t(grid * grid * 2), 0); nodes.clear();
-    buckets.assign(size_t(nb * nb), {}); col.clear(); pools.clear(); vents.clear(); spikes.clear(); plants.clear(); props.clear(); ranges.clear(); glows.clear();
+    buckets.assign(size_t(nb * nb), {}); col.clear(); pools.clear(); vents.clear(); spikes.clear(); plants.clear(); props.clear(); ranges.clear(); glows.clear(); ledges.clear(); perch.clear(); for (auto& c : climb) c = Climb();
     unsigned nt = std::max(2u, std::thread::hardware_concurrency());
     std::vector<std::thread> th;
     for (unsigned t = 0; t < nt; t++) th.emplace_back([&, t] {
@@ -159,10 +144,9 @@ void World::generate() {
         y = mix(-2.6f, y, smooth(p.y - 12, p.y + 22, d));
     });
     // Boss arenas: flat discs at local height.
-    const vec2 ar[OUTER] = {{46, -222}, {-60, 415}, {-505, -20}, {505, -40}, {-360, -470}, {360, -480}, {20, -860}, {650, 410}, {-650, 430}, {-870, -290}};
     for (int b = 0; b < OUTER; b++) {
-        float y = std::max(2.f, height(ar[b].x, ar[b].y));
-        arena[b] = {ar[b].x, y, ar[b].y};
+        float y = std::max(2.f, height(BELL_AT[b].x, BELL_AT[b].y));
+        arena[b] = {BELL_AT[b].x, y, BELL_AT[b].y};
     }
     // Paths: polylines from the ranch gates to each arena, graded so they can always be walked.
     const std::vector<std::vector<vec2>> lines = {
@@ -203,12 +187,12 @@ void World::generate() {
     house = {0, 4, -24}; market = {-8.5f, 4, 15}; shop = {8.5f, 4, 15}; mill = {13.5f, 4, -33};
 
     // Lava and toxic pools: carve below a level surface with a raised rim.
-    Rng r(77);
+    findClimbs(0, OUTER); Rng r(77);
     carve(r, LAVA, CINDER, 15, 7, 15);
     carve(r, TOXIC, VIOLET, 12, 6, 11);
     carve(r, ICE, FROST, 9, 11, 24); carve(r, QUICKSAND, DUNES, 11, 5, 9);
     placeProps(); placeNodes(); layFields();
-    ring();
+    ring(); findSolids();
     landCells = 0; for (int j = 0; j < FOG_N; j++) for (int i = 0; i < FOG_N; i++) landCells += height((i + .5f) * FOG_CELL - half, (j + .5f) * FOG_CELL - half) > -4;
 }
 
@@ -229,7 +213,7 @@ void World::placeProps() {
         Biome b = biome(x, z);
         vec3 n = normal(x, z);
         float cl = fbm(x * .02f, z * .02f, 2, 0, 91); // groves vs clearings
-        bool open = path(x, z) < .02f && path(x + 3, z) < .1f && path(x - 3, z) < .1f && path(x, z + 3) < .1f && path(x, z - 3) < .1f && !inArena(x, z, 30) && !inPool(x, z, 2);
+        bool open = path(x, z) < .02f && path(x + 3, z) < .1f && path(x - 3, z) < .1f && path(x, z + 3) < .1f && path(x, z - 3) < .1f && !inArena(x, z, 30) && !inPool(x, z, 2) && !inClimb(x, z, 2);
         if (!open) continue;
         vec3 p{x, y - .1f, z};
         auto pick = [&](float chance) { if (roll < chance) { roll = 9; return true; } roll -= chance; return false; };
@@ -262,7 +246,8 @@ void World::placeProps() {
             else if (pick(.012f)) put(ME_BUSH, p, yaw, r.f(.5f, .9f), {.30f, .34f, .17f});
             break;
         case VIOLET:
-            if (flat && pick(.024f * smooth(.35f, .6f, cl))) tree(ME_VIOLET_TREE, r.f(.9f, 1.5f), mix(vec3{.36f, .13f, .50f}, vec3{.52f, .20f, .46f}, v), .55f);
+            if (flat && pick(.0075f)) { const float s = r.f(.9f, 1.7f); const vec3 g = mix(vec3{.72f, .34f, 1.f}, vec3{1.f, .40f, .82f}, v); tree(ME_GEMWOOD, s, g, .4f); if (v < .4f) glows.push_back({p + vec3{0, 4 * s, 0}, g * .8f, 10, false}); }
+            else if (flat && pick(.020f * smooth(.35f, .6f, cl))) tree(ME_VIOLET_TREE, r.f(.9f, 1.5f), mix(vec3{.36f, .13f, .50f}, vec3{.52f, .20f, .46f}, v), .55f);
             else if (pick(.012f)) { float s = r.f(.6f, 2.2f); put(ME_CRYSTAL, p, yaw, s, mix(vec3{.55f, .22f, .95f}, vec3{.95f, .30f, .75f}, v)); addCollider(x, z, .6f * s, y + 2 * s);
                 if (s > 1.3f) glows.push_back({p + vec3{0, 1.6f * s, 0}, mix(vec3{.45f, .16f, .95f}, vec3{.85f, .22f, .7f}, v), 9, false}); }
             else if (pick(.010f)) rock(ME_ROCK_A, r.f(.5f, 2.f));
@@ -271,7 +256,9 @@ void World::placeProps() {
             else if (flat && pick(.0035f)) { put(ME_VENT, p, yaw, 1.2f, BI[b].rock * 3); vents.push_back({{x, y, z}, r.f(0, 6), TOXIC}); }
             break;
         case CINDER:
-            if (flat && pick(.010f)) tree(ME_BURNT, r.f(.8f, 1.4f), {1, 1, 1}, .45f);
+            if (flat && pick(.0075f)) { const float s = r.f(.8f, 1.6f); tree(ME_EMBERTREE, s, {1, 1, 1}, .45f); if (v < .4f) glows.push_back({p + vec3{0, 4 * s, 0}, {1.2f, .36f, .06f}, 10, false}); }
+            else if (pick(.0060f)) { const float s = r.f(.7f, 2.2f); put(ME_COLUMNS, p + vec3{0, -.3f, 0}, yaw, s, BI[b].rock * 3.0f); addCollider(x, z, 1.75f * s, y + 4 * s); }
+            else if (flat && pick(.004f)) tree(ME_BURNT, r.f(.8f, 1.4f), {1, 1, 1}, .45f);
             else if (pick(.010f)) { float s = r.f(.6f, 1.9f); put(ME_SPIRE, p + vec3{0, -.3f, 0}, yaw, s, BI[b].rock * 3.2f); addCollider(x, z, .8f * s, y + 4 * s); }
             else if (pick(.013f)) rock(ME_ROCK_A, r.f(.4f, 1.8f));
             else if (pick(.003f)) { put(ME_CRYSTAL, p, yaw, r.f(.7f, 1.3f), {1.f, .52f, .08f}); addCollider(x, z, .6f, y + 2); }
@@ -286,7 +273,8 @@ void World::placeProps() {
             else if (pick(.012f)) rock(ME_ROCK_A, r.f(.5f, 2.2f));
             break;
         case FROST:
-            if (flat && pick(.030f * smooth(.34f, .60f, cl))) tree(ME_PINE, r.f(.8f, 1.7f), mix(vec3{.09f, .19f, .17f}, vec3{.13f, .24f, .26f}, v), .45f);
+            if (flat && pick(.0045f)) tree(ME_ICEWILLOW, r.f(.9f, 1.6f), {1, 1, 1}, .4f);
+            else if (flat && pick(.026f * smooth(.34f, .60f, cl))) tree(ME_PINE, r.f(.8f, 1.7f), mix(vec3{.09f, .19f, .17f}, vec3{.13f, .24f, .26f}, v), .45f);
             else if (pick(.010f)) rock(v < .5f ? ME_ROCK_A : ME_ROCK_B, r.f(.5f, 2.4f));
             else if (pick(.0055f)) { float s = r.f(.8f, 2.6f); put(ME_CRYSTAL, p, yaw, s, mix(vec3{.34f, .66f, .95f}, vec3{.62f, .86f, 1.f}, v)); addCollider(x, z, .6f * s, y + 2 * s); if (s > 1.7f) glows.push_back({p + vec3{0, 1.6f * s, 0}, {.22f, .50f, .85f}, 10, true}); }
             else if (pick(.010f)) put(ME_BUSH, p, yaw, r.f(.5f, 1.f), {.50f, .58f, .64f});
@@ -301,7 +289,10 @@ void World::placeProps() {
             else if (pick(.010f)) put(ME_FERN, p, yaw, r.f(.4f, .8f), {.42f, .36f, .15f});
             break;
         case BLOSSOM:
-            if (flat && pick(.026f * smooth(.33f, .60f, cl))) tree(ME_BLOSSOM, r.f(.85f, 1.6f), v < .18f ? vec3{.86f, .80f, .74f} : mix(vec3{.88f, .40f, .52f}, vec3{.92f, .58f, .64f}, v), .55f);
+            if (flat && pick(.0065f)) tree(ME_HONEYTREE, r.f(.9f, 1.5f), v < .5f ? vec3{.62f, .52f, .12f} : vec3{.92f, .58f, .30f}, .5f);
+            else if (flat && pick(.0030f)) { const float s = r.f(.7f, 1.5f); put(ME_HONEYPOT, p, yaw, s); addCollider(x, z, .8f * s, y + 1.4f * s); }
+            else if (pick(.0042f)) { const float s = r.f(.8f, 1.9f); put(ME_WAXCOMB, p, yaw, s); addCollider(x, z, 1.4f * s, y + 1.6f * s); if (v < .5f) glows.push_back({p + vec3{0, 2 * s, 0}, {1.1f, .62f, .12f}, 9, false}); }
+            else if (flat && pick(.020f * smooth(.33f, .60f, cl))) tree(ME_BLOSSOM, r.f(.85f, 1.6f), v < .18f ? vec3{.86f, .80f, .74f} : mix(vec3{.88f, .40f, .52f}, vec3{.92f, .58f, .64f}, v), .55f);
             else if (flat && pick(.0045f)) put(ME_BIGFLOWER, p, yaw, r.f(.7f, 1.5f), v < .3f ? vec3{.95f, .42f, .50f} : v < .6f ? vec3{.98f, .72f, .22f} : vec3{.72f, .48f, .92f});
             else if (pick(.014f)) put(ME_BUSH, p, yaw, r.f(.6f, 1.3f), v < .6f ? vec3{.78f, .36f, .48f} : vec3{.22f, .36f, .13f});
             else if (pick(.20f)) put(ME_FLOWER, p, yaw, r.f(.8f, 1.5f), v < .4f ? vec3{.95f, .50f, .62f} : v < .7f ? vec3{.95f, .90f, .84f} : vec3{.98f, .72f, .30f});
@@ -309,7 +300,8 @@ void World::placeProps() {
             else if (flat && pick(.003f)) { put(ME_BRAMBLE, p, yaw, r.f(.9f, 1.4f)); spikes.push_back({{x, y, z}, 1.35f, 9}); }
             break;
         case FEN:
-            if (flat && pick(.022f * smooth(.30f, .58f, cl))) tree(ME_MANGROVE, r.f(.8f, 1.4f), mix(vec3{.12f, .20f, .05f}, vec3{.20f, .25f, .06f}, v), .7f);
+            if (flat && pick(.0095f)) tree(ME_WILLOW, r.f(.8f, 1.3f), mix(vec3{.24f, .32f, .08f}, vec3{.34f, .34f, .08f}, v), .7f);
+            else if (flat && pick(.018f * smooth(.30f, .58f, cl))) tree(ME_MANGROVE, r.f(.8f, 1.4f), mix(vec3{.12f, .20f, .05f}, vec3{.20f, .25f, .06f}, v), .7f);
             else if (pick(.045f)) put(ME_REED, p, yaw, r.f(.7f, 1.3f));
             else if (pick(.030f)) put(ME_FERN, p, yaw, r.f(.7f, 1.5f), {.14f, .24f, .05f});
             else if (pick(.008f)) { put(ME_GLOWPLANT, p, yaw, r.f(.8f, 1.6f), v < .6f ? vec3{1.f, .72f, .22f} : vec3{.62f, .95f, .30f}); if (v < .25f) glows.push_back({p + vec3{0, 1.2f, 0}, {.85f, .55f, .16f}, 9, false}); }
@@ -317,7 +309,8 @@ void World::placeProps() {
             else if (flat && pick(.0035f)) { put(ME_VENT, p, yaw, 1.1f, BI[b].rock * 3); vents.push_back({{x, y, z}, r.f(0, 6), GAS}); }
             break;
         default:
-            if (flat && pick(.007f)) tree(ME_TREE_A, r.f(.8f, 1.2f), v < .75f ? vec3{.52f, .25f, .33f} : vec3{.18f, .27f, .13f}, .5f);
+            if (flat && pick(.0085f)) tree(ME_WINDPINE, r.f(.8f, 1.6f), mix(vec3{.12f, .26f, .16f}, vec3{.24f, .32f, .16f}, v), .35f);
+            else if (flat && pick(.004f)) tree(ME_TREE_A, r.f(.8f, 1.2f), v < .75f ? vec3{.52f, .25f, .33f} : vec3{.18f, .27f, .13f}, .5f);
             else if (flat && pick(.013f)) put(ME_DANDELION, p, yaw, r.f(.9f, 1.8f));
             else if (pick(.012f)) rock(v < .5f ? ME_ROCK_A : ME_ROCK_B, r.f(.5f, 2.6f));
             else if (pick(.11f)) put(ME_FLOWER, p, yaw, r.f(.7f, 1.2f), v < .5f ? vec3{.68f, .70f, .80f} : vec3{.74f, .46f, .24f});
@@ -328,10 +321,9 @@ void World::placeProps() {
                        {410, 1.3f, 60}, {560, 1.5f, -140}, {250, 1.2f, -500}, {420, 1.5f, -400}, {-260, 1.3f, -530}, {-430, 1.4f, -390}, {140, 1.6f, 520}, {-30, 1.3f, 545}, {-240, 1.4f, 520},
                        {120, 1.4f, -760}, {-150, 1.6f, -860}, {90, 1.2f, -960}, {-90, 1.3f, -660}, {720, 1.3f, 300}, {520, 1.2f, 500}, {740, 1.5f, 500}, {-520, 1.2f, 480}, {-740, 1.3f, 340}, {-900, 1.2f, -180}};
     for (vec3 t : tw) {
-        if (path(t.x, t.z) > 0) continue;
+        if (path(t.x, t.z) > 0 || inClimb(t.x, t.z, 12)) continue;
         float y = height(t.x, t.z); Biome b = biome(t.x, t.z);
-        put(ME_TOWER, {t.x, y - 2.5f, t.z}, hashf(int(t.x), int(t.z)) * TAU, t.y, BI[b].rock * 2.6f);
-        addCollider(t.x, t.z, 8.2f * t.y, y + 40);
+        const Giant& g = GIANT[b][hashf(int(t.x) * 3, int(t.z)) < .5f]; const float tall = g.tall * t.y * .72f, s = tall / std::max(.1f, g_mesh[g.mesh].top); put(g.mesh, {t.x, y - tall * .03f - .6f, t.z}, hashf(int(t.x), int(t.z)) * TAU, s, g.tint); if (g.thick > 0) addCollider(t.x, t.z, g.thick * tall, y + tall); if (g.glow.x + g.glow.z > 0) glows.push_back({{t.x, y + 4, t.z}, g.glow, 22, false});
     }
     // One great landmark for each far land, to walk towards.
     auto big = [&](int mesh, float x, float z, float s, vec3 tint, float cr, float dy = -.3f) { float y = height(x, z); put(mesh, {x, y + dy, z}, x, s, tint); if (cr > 0) addCollider(x, z, cr, y + 30); };

@@ -1,0 +1,14 @@
+new
+hour 12
+panel 24
+shot keys0
+bind 7 5
+bind 10 32
+panel 24
+shot keys1
+panel 10
+shot keys2
+panel 0
+penspot 0 0 9
+wait .3
+shot keys3

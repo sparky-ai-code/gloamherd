@@ -1,0 +1,44 @@
+new
+hour 11
+coins 99999
+meet
+relic 42 1
+relic 43 1
+relic 44 1
+relic 3 1
+panel 6
+wait .3
+shot m0
+panel 23
+wait .3
+shot m1
+panel 5
+wait .3
+shot m2
+panel 14
+wait .3
+shot m3
+panel 11
+wait .3
+shot m4
+panel 24
+wait .3
+shot m5
+panel 0
+boat 0
+part 0 90
+part 1 90
+part 3 90
+part 4 90
+part 5 90
+part 6 90
+boat 0
+shoreline 268
+wait .5
+boat 1
+wait .3
+boat 2
+hold fwd
+wait 3
+shot m6
+hold -fwd

@@ -1,0 +1,35 @@
+# Changing keys: E moves to F, a taken key swaps, a broken line is ignored
+new
+presskey 69
+expect pressed == 1
+bind 7 70
+presskey 70
+expect pressed == 1
+presskey 69
+expect pressed == 0
+bind 10 66
+presskey 66
+expect panel == 6
+presskey 66
+expect panel == 0
+presskey 77
+expect panel == 12
+presskey 77
+expect panel == 0
+bind 12 70
+presskey 70
+expect pressed == 10
+presskey 49
+expect pressed == 1
+bind 4 122
+presskey 32
+expect pressed == 2
+usualkeys
+presskey 69
+expect pressed == 1
+keyload keys 19 70 70 1
+presskey 69
+expect pressed == 1
+keyload keys 19 87 83 65 68 32 16 17 70 2 1 77 66 49 50 51 52 53 54 55
+presskey 70
+expect pressed == 1

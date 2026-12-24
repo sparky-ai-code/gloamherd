@@ -1,0 +1,12 @@
+new
+hour 11
+god 0
+expect stars = 0
+mount 0
+wait 1
+expect stars = 1
+expect maxhp = 105
+print treasure
+save
+load
+expect stars = 1

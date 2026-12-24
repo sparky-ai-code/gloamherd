@@ -1,0 +1,24 @@
+new
+hour 11
+breathe
+wait 1
+zoneat 0 1 3
+wait 2
+cost
+zoneat 1 1 4
+wait 2
+cost
+zoneat 2 1 4
+wait 2
+cost
+over 0 0
+wait 1
+cost
+boss 42
+cave 0 10 200 3
+wait 1
+cost
+boss 44
+cave 2 10 200 3
+wait 1
+cost

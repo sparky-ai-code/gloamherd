@@ -1,0 +1,14 @@
+new
+god 3
+endure 18 0 14
+endure 18 9 12
+endure 19 0 14
+endure 19 9 12
+endure 20 0 14
+endure 20 9 12
+endure 21 0 14
+endure 21 9 12
+endure 22 0 14
+endure 22 9 12
+endure 23 0 14
+endure 23 9 12

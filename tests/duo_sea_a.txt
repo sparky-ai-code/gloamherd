@@ -1,0 +1,21 @@
+me Ann 0
+hostworld new
+god 5
+coins 99999
+until players >= 2 25
+build 0 tank
+inpen 0 72
+inpen 0 81
+breathe
+cave 0 12 200 3
+# Bob wakes the crab
+until bossup == 1 30
+rest 3
+win
+until relics == 1 25
+rest 2
+# then they take the boat
+boat 0
+part 0 99
+until players <= 1 40
+trouble

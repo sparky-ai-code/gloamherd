@@ -1,0 +1,14 @@
+new
+hour 11
+breathe
+wait 1
+tp 0 60 0 -12
+wait .3
+profile
+zoneat 1 1 4
+wait 2
+profile
+boss 42
+cave 0 10 200 3
+wait 1
+profile

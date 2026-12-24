@@ -1,0 +1,61 @@
+# Build a boat, launch it, drive, turn, get off, save and load, better boats go faster, it stops at land
+new
+hour 12
+boat 0
+expect boatlevel == 0
+part 0 90
+part 1 90
+part 3 90
+part 4 90
+part 5 90
+part 6 90
+boat 0
+expect boatlevel == 1
+shoreline 268
+wait .5
+e
+wait .3
+expect boatout == 1
+expect boatfar < 17
+boat 2
+wait .2
+expect riding == 0
+hold fwd
+hold sprint
+wait 5
+expect boatspeed > 8
+hold right
+wait 1.5
+hold -right
+wait 1
+expect riding == 0
+hold -fwd
+hold -sprint
+wait 6
+expect boatspeed < 1.5
+boat 0
+boat 0
+expect boatlevel == 3
+boat 3
+wait 1
+shoreline 268
+wait .5
+boat 1
+wait .2
+boat 2
+wait .3
+hold fwd
+hold sprint
+wait 3
+expect boatspeed > 18
+hold -fwd
+hold -sprint
+wait .5
+e
+wait .3
+expect riding == -1
+expect boatfar < 40
+save
+load
+expect boatlevel == 3
+expect boatout == 1

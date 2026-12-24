@@ -1,0 +1,24 @@
+new
+hour 11
+god 3
+breathe
+caveinfo
+seacount
+over 0 -1
+wait .5
+shot c0
+over 0 0
+wait .5
+shot c1
+cave 0 15 200
+wait 1
+shot c2
+cave 1 14 120
+wait 1
+shot c3
+cave 2 16 40 3
+wait 1
+shot c4
+cave 4 8 60
+wait 1
+shot c5

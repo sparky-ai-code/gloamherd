@@ -1,0 +1,5 @@
+new
+hour 11
+god 8
+steps 13
+mount 13

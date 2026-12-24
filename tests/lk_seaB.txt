@@ -1,0 +1,15 @@
+new
+hour 12
+sink 2 2 10 3
+wait .3
+shot t0
+sink 1 0 5 1.2
+wait .3
+shot t1
+sink 2 3 9 3
+wait .2
+tilt 40
+shot t2
+sink 0 30 10 3
+wait .3
+shot t3

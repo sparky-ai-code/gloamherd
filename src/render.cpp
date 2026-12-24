@@ -2,12 +2,13 @@
 #include "shaders.h"
 #include "textures.h"
 #include <cstring>
+#include <map>
 Settings g_set; Stats g_stats; mat4 g_viewProj;
 namespace {
 struct FrameData {
     mat4 vp, shadow[2];
     vec4 cam, sun, sunCol, ambSky, ambGnd, zenith, horizon, fog, misc, sunReal, moon, player;
-    vec4 lp[16], lc[16], grassA[BIOMES], grassB[BIOMES], ground[BIOMES], rock[BIOMES], look[BIOMES], fx[BIOMES], glow[BIOMES], lit[BIOMES], cap[BIOMES];
+    vec4 lp[16], lc[16], grassA[BIOMES], grassB[BIOMES], ground[BIOMES], rock[BIOMES], look[BIOMES], fx[BIOMES], glow[BIOMES], lit[BIOMES], cap[BIOMES], wall[BIOMES], band[BIOMES];
 } F;
 GLuint ubo, vboMesh, iboMesh, vboProps, vboDyn, vaoProps, vaoDyn, vaoEmpty, vaoTerrain, vaoGrass, vaoWater, vaoDisc, vaoPart, vboPart;
 GLuint texHeight, texLandI, texWay, texLandW, texNoise, texGround, texLeaf, texShadow, fboShadow[2], texIcons;
@@ -51,9 +52,10 @@ struct Frustum {
 float propRange(int m) {
     switch (m) {
     case ME_FLOWER: return 62; case ME_FERN: case ME_REED: return 95; case ME_CORAL: case ME_GLOWPLANT: case ME_URCHIN: case ME_BRAMBLE: case ME_LILY: return 130;
-    case ME_BUSH: case ME_FENCE: case ME_BARREL: return 180; case ME_ROCK_A: case ME_ROCK_B: case ME_DANDELION: case ME_VENT: return 230; case ME_LAMP: case ME_SNOWMAN: case ME_BIGFLOWER: case ME_RIBS: return 260; case ME_CRYSTAL: return 270; case ME_ARCH: case ME_ICESPIRE: return 900;
+    case ME_BUSH: case ME_FENCE: case ME_BARREL: return 180; case ME_ROCK_A: case ME_ROCK_B: case ME_DANDELION: case ME_VENT: return 230; case ME_LAMP: case ME_SNOWMAN: case ME_BIGFLOWER: case ME_RIBS: return 260; case ME_CRYSTAL: return 270; case ME_CAVEROOF0: case ME_CAVEROOF1: case ME_ARCH: case ME_ICESPIRE: return 900;
     case ME_BIGFERN: return 130; case ME_FANCORAL: case ME_GUMDROP: case ME_TOMB: case ME_SHELL: return 190; case ME_PUMPKIN: case ME_TERMITE: case ME_COGSTONE: case ME_DRAGONEGG: case ME_TORO: case ME_METEOR: return 270; case ME_CANE: case ME_LOLLIPOP: case ME_PIPES: case ME_SKULL: case ME_OBELISK: return 340; case ME_BAMBOO: return 330; case ME_GATE: return 700;
-    case ME_TREE_FAR: return 520; default: return 480;
+    case ME_HONEYPOT: case ME_WAXCOMB: case ME_COLUMNS: return 260; case ME_KELP: case ME_SEAGRASS: case ME_TUBES: case ME_ANEMONE: case ME_STARFISH: case ME_BRAINCORAL: return 95; case ME_TABLECORAL: case ME_JUGS: case ME_PILLAR: return 130; case ME_SEARUIN: return 220; case ME_BLOCK: return 700;
+    case ME_TREE_FAR: return 520; default: return m >= ME_PD0 && m < ME_BLOCK ? 260 : m > ME_BLOCK && m <= ME_GEARWHEEL ? 480 : 480;
     }
 }
 void instAttribs(GLuint buf) {
@@ -74,9 +76,24 @@ GLuint simpleVao(const std::vector<float>& v, int comps, const std::vector<uint3
     glGenBuffers(1, &e); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, e); glBufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(idx.size() * 4), idx.data(), GL_STATIC_DRAW);
     return a;
 }
-enum Part { WHOLE, SOLID, LEAVES };
+// What grows in the sea stands close together, so far away it is drawn with a lighter list of triangles: points that lie in one small cell and face the same way become one point.
+static std::vector<uint32_t> lighter(const Mesh& m) {
+    vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f}; for (auto& v : m.v) { const vec3 p = v.p; lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}; hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)}; }
+    const float size = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}); std::vector<uint32_t> out, to(m.v.size());
+    for (float cell = size * .03f; cell < size * .16f; cell *= 1.25f) {
+        std::map<uint64_t, uint32_t> at; out.clear();
+        for (size_t k = 0; k < m.v.size(); k++) { const vec3 q = (vec3(m.v[k].p) - lo) * (1 / cell), n = m.v[k].n; const uint64_t side = uint64_t(n.x > 0) | uint64_t(n.y > 0) << 1 | uint64_t(n.z > 0) << 2; to[k] = at.try_emplace(uint64_t(q.x) << 40 | uint64_t(q.y) << 22 | uint64_t(q.z) << 4 | side, uint32_t(k)).first->second; }
+        for (size_t k = 0; k + 2 < m.i.size(); k += 3) { const uint32_t a = to[m.i[k]], b = to[m.i[k + 1]], c = to[m.i[k + 2]]; if (a != b && b != c && a != c) out.insert(out.end(), {a, b, c}); }
+        if (out.size() * 4 < m.i.size()) break;
+    }
+    return out;
+}
+enum Part { WHOLE, SOLID, LEAVES, SPARSE };
 void drawMesh(int m, uint32_t first, uint32_t count, Part part = WHOLE) {
-    const Mesh& me = g_mesh[m]; const uint32_t from = part == LEAVES ? me.solidCount : 0, n = (part == SOLID ? me.solidCount : me.indexCount) - from; if (!n) return;
+    const Mesh& me = g_mesh[m]; if (part == SPARSE) {
+        glDrawElementsInstancedBaseInstance(GL_TRIANGLES, GLsizei(me.farCount), GL_UNSIGNED_INT, (void*)(size_t(me.farIndex) * 4), GLsizei(count), first); g_stats.draws++; g_stats.tris += int(me.farCount / 3 * count); g_stats.by[m] += int(me.farCount / 3 * count); return;
+    }
+    const uint32_t from = part == LEAVES ? me.solidCount : 0, n = (part == SOLID ? me.solidCount : me.indexCount) - from; if (!n) return;
     glDrawElementsInstancedBaseInstance(GL_TRIANGLES, GLsizei(n), GL_UNSIGNED_INT, (void*)(size_t(me.firstIndex + from) * 4), GLsizei(count), first);
     g_stats.draws++; g_stats.tris += int(n / 3 * count); g_stats.by[m] += int(n / 3 * count);
 }
@@ -137,7 +154,7 @@ void renderInit() {
     glGenFramebuffers(2, fboShadow); for (int c = 0; c < 2; c++) { glBindFramebuffer(GL_FRAMEBUFFER, fboShadow[c]); glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, texShadow, 0, c); glDrawBuffer(GL_NONE); glReadBuffer(GL_NONE); }
     // One vertex and index buffer holds every mesh.
     std::vector<Vertex> av; std::vector<uint32_t> ai;
-    for (Mesh& m : g_mesh) { m.firstIndex = uint32_t(ai.size()); m.indexCount = uint32_t(m.i.size()); uint32_t o = uint32_t(av.size()); for (int leaf = 0; leaf < 2; leaf++) { for (size_t k = 0; k + 2 < m.i.size(); k += 3) if ((m.v[m.i[k]].mat == M_LEAF) == bool(leaf)) for (size_t e = 0; e < 3; e++) ai.push_back(m.i[k + e] + o); if (!leaf) m.solidCount = uint32_t(ai.size()) - m.firstIndex; } av.insert(av.end(), m.v.begin(), m.v.end()); m.v = {}; m.i = {}; }
+    for (Mesh& m : g_mesh) { m.firstIndex = uint32_t(ai.size()); m.indexCount = uint32_t(m.i.size()); uint32_t o = uint32_t(av.size()); for (int leaf = 0; leaf < 2; leaf++) { for (size_t k = 0; k + 2 < m.i.size(); k += 3) if ((m.v[m.i[k]].mat == M_LEAF) == bool(leaf)) for (size_t e = 0; e < 3; e++) ai.push_back(m.i[k + e] + o); if (!leaf) m.solidCount = uint32_t(ai.size()) - m.firstIndex; } const int id = int(&m - g_mesh); if (id == ME_FANCORAL || id == ME_CORAL || id == ME_SHELL || (id >= ME_KELP && id <= ME_TABLECORAL)) { m.farIndex = uint32_t(ai.size()); for (uint32_t k : lighter(m)) ai.push_back(k + o); m.farCount = uint32_t(ai.size()) - m.farIndex; } av.insert(av.end(), m.v.begin(), m.v.end()); m.v = {}; m.i = {}; }
     glGenBuffers(1, &vboMesh); glBindBuffer(GL_ARRAY_BUFFER, vboMesh); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(av.size() * sizeof(Vertex)), av.data(), GL_STATIC_DRAW);
     glGenBuffers(1, &vboProps); glBindBuffer(GL_ARRAY_BUFFER, vboProps); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(g_world.props.size() * sizeof(Instance)), g_world.props.data(), GL_STATIC_DRAW);
     glGenBuffers(1, &vboDyn); glGenBuffers(1, &iboMesh);
@@ -173,7 +190,7 @@ void renderInit() {
     glGenVertexArrays(1, &vaoPart); glBindVertexArray(vaoPart); glGenBuffers(1, &vboPart); glBindBuffer(GL_ARRAY_BUFFER, vboPart);
     for (GLuint k = 0; k < 3; k++) { glEnableVertexAttribArray(k); glVertexAttribPointer(k, 4, GL_FLOAT, GL_FALSE, sizeof(Particle), (void*)(size_t(k) * 16)); glVertexAttribDivisor(k, 1); }
     auto v4 = [](vec3 c, float w) { return vec4{c.x, c.y, c.z, w}; };
-    for (int i = 0; i < BIOMES; i++) { F.grassA[i] = v4(BI[i].grassA, BI[i].grass); F.grassB[i] = v4(BI[i].grassB, 0); F.ground[i] = v4(BI[i].ground, 0); F.rock[i] = v4(BI[i].rock, 0); const LandLook& L = LOOK[i]; F.look[i] = {L.layer, L.scale, L.blade, L.bump}; F.fx[i] = {L.crack, L.petals, L.snow, L.sand}; F.glow[i] = v4(L.glow, L.bare); F.lit[i] = v4(L.lit, 0); F.cap[i] = v4(L.snow > 0 ? BI[i].ground * 1.5f : L.sand > 0 || L.crack > 0 ? BI[i].ground : BI[i].grassB, 0); }
+    for (int i = 0; i < BIOMES; i++) { F.grassA[i] = v4(BI[i].grassA, BI[i].grass); F.grassB[i] = v4(BI[i].grassB, 0); F.ground[i] = v4(BI[i].ground, 0); F.rock[i] = v4(BI[i].rock, 0); const LandLook& L = LOOK[i]; F.look[i] = {L.layer, L.scale, L.blade, L.bump}; F.fx[i] = {L.crack, L.petals, L.snow, L.sand}; F.glow[i] = v4(L.glow, L.bare); F.lit[i] = v4(L.lit, 0); F.wall[i] = {CLIFF[i].layer, CLIFF[i].scale, CLIFF[i].width, 0}; F.band[i] = v4(CLIFF[i].band, CLIFF[i].bands); F.cap[i] = v4(L.snow > 0 ? BI[i].ground * 1.5f : L.sand > 0 || L.crack > 0 ? BI[i].ground : BI[i].grassB, 0); }
     bindTex(0, GL_TEXTURE_2D, texHeight); bindTex(1, GL_TEXTURE_2D, texLandI); bindTex(2, GL_TEXTURE_2D, texWay); bindTex(3, GL_TEXTURE_2D, texNoise); bindTex(4, GL_TEXTURE_2D_ARRAY, texGround); bindTex(5, GL_TEXTURE_2D, texLeaf); bindTex(6, GL_TEXTURE_2D_ARRAY, texShadow);
     glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof F, &F);
     renderIcons(); bindTex(10, GL_TEXTURE_2D, texIcons);
@@ -218,12 +235,17 @@ static void setAtmosphere(const Scene& s) {
     F.ambSky = v4(mix(a.sky, b.sky, t) * sky * amb, .0030f * dens); F.ambGnd = v4(mix(a.gnd, b.gnd, t) * amb, 1.f + smoothW[HIGHFELL] * .9f);
     F.zenith = v4(mix(a.zen, b.zen, t) * sky * br, .45f + .4f * (vnoise(s.time * .004f, 3.f)) + smoothW[HIGHFELL] * .2f);
     F.horizon = v4(mix(a.hor, b.hor, t) * fog * br, std::max(mix(a.stars, b.stars, t), smoothW[HOLLOW] * .85f + smoothW[STARFALL] + smoothW[HEART] * .9f + smoothW[HAUNT] * .5f)); F.fog = v4(mix(a.fog, b.fog, t) * fog * br, smoothW[HOLLOW] + smoothW[AURORA] * 4.f);
-    F.sunReal = v4(sun, 0); F.moon = v4(moon, 0); F.player = v4(s.feet, 0);
+    if (s.dark > 0) { const float k = 1 - .925f * s.dark; for (vec4* q : {&F.sunCol, &F.ambSky, &F.ambGnd, &F.zenith, &F.horizon}) q->x *= k, q->y *= k, q->z *= k; } /* no daylight in a cave */ F.sunReal = v4(sun, 0); F.moon = v4(moon, 0); F.player = v4(s.feet, 0);
 }
+static bool diver = false; // the camera is under water
 static void drawProps(Program& p, const Frustum& fr, vec3 cam, float maxD, bool shadow, Part part = WHOLE) {
     glBindVertexArray(vaoProps); int lastFade = -1; using Range = std::remove_reference_t<decltype(g_world.ranges[0])>; static std::vector<std::pair<float, const Range*>> seen; seen.clear();
-    for (auto& r : g_world.ranges) {
+    const Cave* in_ = diver ? g_world.caveAt(cam.x, cam.z) : nullptr; if (in_ && cam.y > in_->under()) in_ = nullptr;
+    static std::vector<PropRange> close; static vec3 at{1e9f, 0, 0}; static size_t had = 0; // the patches of the sea around here, picked anew after a few metres
+    if (diver) { maxD = std::min(maxD, 62.f); if (hypotf(cam.x - at.x, cam.z - at.z) > 8 || had != g_world.sea.size()) { at = cam; had = g_world.sea.size(); close.clear(); for (auto& r : g_world.sea) if (hypotf(r.x - cam.x, r.z - cam.z) - r.r < 72) close.push_back(r); } }
+    for (auto* list : {&g_world.ranges, &close}) if (list == &g_world.ranges || diver) for (auto& r : *list) {
         float far_ = propRange(r.mesh) * r.big, d = hypotf(r.x - cam.x, r.z - cam.z) - r.r;
+        if (in_ && r.mesh != ME_CAVEROOF0 && r.mesh != ME_CAVEROOF1 && hypotf(r.x - in_->c.x, r.z - in_->c.z) > in_->R + r.r) continue; // rock hides everything outside this cave
         if (d > std::min(far_, maxD) || !fr.sphere({r.x, r.y, r.z}, r.r + 4)) continue;
         if (shadow && (r.mesh == ME_FLOWER || r.mesh == ME_REED || r.mesh == ME_GLOWPLANT)) continue;
         seen.push_back({d, &r});
@@ -233,7 +255,7 @@ static void drawProps(Program& p, const Frustum& fr, vec3 cam, float maxD, bool 
         const auto& r = *q; const float far_ = propRange(r.mesh) * r.big;
         int m = r.mesh; if ((m == ME_TREE_A || m == ME_TREE_B) && d > (shadow ? 40 : 110)) m = ME_TREE_FAR;
         if (int(far_) != lastFade) { p.set("uFade", far_); lastFade = int(far_); }
-        drawMesh(m, r.first, r.count, part);
+        drawMesh(m, r.first, r.count, g_mesh[m].farCount && part != LEAVES && (shadow || d > 14) ? SPARSE : part);
     }
 }
 void renderScene(Scene& s, int W, int H, GLuint target) {
@@ -249,7 +271,7 @@ void renderScene(Scene& s, int W, int H, GLuint target) {
     for (auto& g : g_world.glows) { float d = len(g.p - s.cam); if (d > 95) continue; float k = g.night ? sat(night * 1.3f) : 1; if (k > .02f) L.push_back({g.p, g.r, g.col * (k * smooth(95, 70, d))}); }
     std::sort(L.begin(), L.end(), [&](auto& a, auto& b) { return len(a.p - s.cam) - a.r < len(b.p - s.cam) - b.r; });
     int nl = std::min<int>(16, int(L.size())); for (int i = 0; i < nl; i++) { F.lp[i] = {L[size_t(i)].p.x, L[size_t(i)].p.y, L[size_t(i)].p.z, L[size_t(i)].r}; F.lc[i] = {L[size_t(i)].c.x, L[size_t(i)].c.y, L[size_t(i)].c.z, 0}; }
-    F.misc = {float(nl), float(w), float(h), 0};
+    F.misc = {float(nl), float(w), float(h), s.underwater ? 1.f : 0.f}; diver = s.underwater;
     // Dynamic instances, packed by mesh.
     static std::vector<Instance> dyn; dyn.clear(); uint32_t off[MESHES];
     s.add(ME_MILL_BLADES, g_world.mill + vec3{0, 8.6f, 2.5f}, 0, {1, 1, 1});
@@ -324,8 +346,8 @@ void renderScene(Scene& s, int W, int H, GLuint target) {
     pTerrain.use(); glBindVertexArray(vaoTerrain); GLint uc = pTerrain.loc("uChunk"); struct Chunk { float d, x, z; }; static std::vector<Chunk> chunks; chunks.clear();
     constexpr int SIDE = int(2 * HALF_WORLD / 64); static const std::vector<float> top = [] { std::vector<float> t(size_t(SIDE) * SIDE, -99.f); for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) for (int b = 0; b <= 64; b += 4) for (int a = 0; a <= 64; a += 4) { float& q = t[size_t(j * SIDE + i)]; q = std::max(q, g_world.height(i * 64 - HALF_WORLD + a, j * 64 - HALF_WORLD + b)); } return t; }(); // the highest spot of every piece
     for (int j = 0; j < SIDE; j++) for (int i = 0; i < SIDE; i++) {
-        const float x = i * 64 - HALF_WORLD, z = j * 64 - HALF_WORLD, high = top[size_t(j * SIDE + i)]; if (high < -10 || (high < -3 && hypotf(x + 32 - s.cam.x, z + 32 - s.cam.z) > 260)) continue; const float cy = g_world.height(x + 32, z + 32); // the deep sea floor cannot be seen from afar
-        if (!fr.sphere({x + 32, cy, z + 32}, 60)) continue; chunks.push_back({hypotf(x + 32 - s.cam.x, z + 32 - s.cam.z), x, z});
+        const float x = i * 64 - HALF_WORLD, z = j * 64 - HALF_WORLD, high = top[size_t(j * SIDE + i)]; if (const float away = hypotf(x + 32 - s.cam.x, z + 32 - s.cam.z); diver ? away > 135 : high < -9 || (high < -3 && away > 260)) continue; const float cy = g_world.height(x + 32, z + 32); // the deep sea floor cannot be seen from afar
+        if (!fr.sphere({x + 32, cy, z + 32}, 64)) continue; chunks.push_back({hypotf(x + 32 - s.cam.x, z + 32 - s.cam.z), x, z});
     }
     std::sort(chunks.begin(), chunks.end(), [](auto& a, auto& b) { return a.d < b.d; });
     for (auto& [far_, x, z] : chunks) {
@@ -366,7 +388,7 @@ void renderScene(Scene& s, int W, int H, GLuint target) {
     auto disc = [&](vec3 p, float r, int mode, vec4 c, float k) { if (!fr.sphere(p, r + 1)) return; glUniform4f(ud, p.x, p.y, p.z, r); glUniform1i(um, mode); glUniform4f(ucol, c.x, c.y, c.z, c.w); glUniform1f(uk, k); glDrawElements(GL_TRIANGLES, GLsizei(discCount), GL_UNSIGNED_INT, nullptr); g_stats.draws++; };
     for (auto& p : g_world.pools) if (hypotf(p.x - s.cam.x, p.z - s.cam.z) < 460) disc({p.x, p.y, p.z}, p.r, p.kind == LAVA ? 0 : p.kind == TOXIC ? 1 : p.kind == ICE ? 5 : p.kind == SYRUP ? 7 : 6, {}, 0);
     glDepthMask(GL_FALSE); for (auto& d : s.discs) disc(d.p, d.r, d.mode, d.col, d.k);
-    if (!s.walls.empty()) { pWall.use(); glBindVertexArray(vaoEmpty); for (auto& q : s.walls) { pWall.set("uA", vec4{q.a.x, q.a.y, q.a.z, q.h}); pWall.set("uB", vec4{q.b.x, q.b.y, q.b.z, len(q.b - q.a)}); pWall.set("uCol", q.col); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); g_stats.draws++; } }
+    if (!s.walls.empty()) { pWall.use(); glBindVertexArray(vaoEmpty); for (auto& q : s.walls) { pWall.set("uA", vec4{q.a.x, q.a.y, q.a.z, q.h}); pWall.set("uB", vec4{q.b.x, q.b.y, q.b.z, len(q.b - q.a)}); pWall.set("uCol", q.col); pWall.set("uLay", q.lay); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); g_stats.draws++; } }
     if (!s.glow.empty() || !s.soft.empty()) {
         pPart.use(); pPart.set("uSoft", g_set.effects ? 1.f : 0.f); glBindVertexArray(vaoPart); pPart.set("uRight", vec3{view.m[0], view.m[4], view.m[8]}); pPart.set("uUp", vec3{view.m[1], view.m[5], view.m[9]}); glBindBuffer(GL_ARRAY_BUFFER, vboPart);
         auto go = [&](std::vector<Particle>& v, GLenum dst) { if (v.empty()) return; glBlendFunc(GL_SRC_ALPHA, dst); glBufferData(GL_ARRAY_BUFFER, GLsizeiptr(v.size() * sizeof(Particle)), v.data(), GL_STREAM_DRAW); glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, GLsizei(v.size())); };
@@ -381,7 +403,7 @@ void renderScene(Scene& s, int W, int H, GLuint target) {
     glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); pUp.use(); for (int i = 3; i >= 0; i--) { glBindFramebuffer(GL_FRAMEBUFFER, fboBloom[i]); glViewport(0, 0, bw[i], bh[i]); bindTex(7, GL_TEXTURE_2D, texBloom[i + 1]); pUp.set("uTexel", vec2{1.f / bw[i + 1], 1.f / bh[i + 1]}); glDrawArrays(GL_TRIANGLES, 0, 3); }
     g_prof.mark("bloom");
     glDisable(GL_BLEND); glBindFramebuffer(GL_FRAMEBUFFER, target); glViewport(0, 0, W, H); pPost.use(); bindTex(7, GL_TEXTURE_2D, texHdr); bindTex(8, GL_TEXTURE_2D, texBloom[0]);
-    pPost.set("uTexel", vec2{1.f / w, 1.f / h}); pPost.set("uExposure", .80f); pPost.set("uHurt", s.hurt); pPost.set("uBlack", s.black); pPost.set("uUnder", s.underwater ? 1.f : 0.f); pPost.set("uTime", fmodf(s.time, 100)); pPost.set("uGloom", s.gloom); pPost.set("uCold", s.cold); bindTex(14, GL_TEXTURE_2D, texRay[0]); pPost.set("uRay", ray * .30f); pPost.set("uRayCol", vec3{F.sunCol.x, F.sunCol.y, F.sunCol.z}); { float bw_[BIOMES]; g_world.weights(s.cam.x, s.cam.z, bw_); float heat = 0; for (int b = 0; b < BIOMES; b++) heat += bw_[b] * RULE[b].heat; pPost.set("uHeat", g_set.effects ? heat : 0.f); } glDrawArrays(GL_TRIANGLES, 0, 3);
+    pPost.set("uTexel", vec2{1.f / w, 1.f / h}); pPost.set("uExposure", .80f); pPost.set("uHurt", s.hurt); pPost.set("uBlack", s.black); pPost.set("uUnder", s.underwater ? 1.f : 0.f); pPost.set("uTime", fmodf(s.time, 100)); pPost.set("uGloom", s.gloom); pPost.set("uCold", s.cold); bindTex(14, GL_TEXTURE_2D, texRay[0]); pPost.set("uRay", diver ? 0.f : ray * .30f); pPost.set("uRayCol", vec3{F.sunCol.x, F.sunCol.y, F.sunCol.z}); { float bw_[BIOMES]; g_world.weights(s.cam.x, s.cam.z, bw_); float heat = 0; for (int b = 0; b < BIOMES; b++) heat += bw_[b] * RULE[b].heat; pPost.set("uHeat", g_set.effects ? heat : 0.f); } glDrawArrays(GL_TRIANGLES, 0, 3);
     g_prof.mark("final");
 }
 static GLuint fboRef() { static GLuint f = 0; if (!f) { GLuint t = makeTex(1280, 720, GL_R11F_G11F_B10F, GL_RGB, GL_FLOAT, nullptr, GL_LINEAR, GL_CLAMP_TO_EDGE); glGenFramebuffers(1, &f); glBindFramebuffer(GL_FRAMEBUFFER, f); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0); } return f; }

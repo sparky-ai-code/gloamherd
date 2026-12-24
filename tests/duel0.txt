@@ -1,0 +1,40 @@
+new
+coins 9000000
+shop 1
+shop 1
+shop 1
+shop 1
+shop 1
+shop 1
+shop 3
+shop 3
+shop 3
+shop 3
+shop 3
+shop 3
+shop 3
+shop 3
+endure 0 0 .1
+foe 0
+foe 0
+duel 40
+endure 1 0 .1
+foe 1
+foe 1
+duel 40
+endure 2 0 .1
+foe 2
+foe 2
+duel 40
+endure 3 0 .1
+foe 3
+foe 3
+duel 40
+endure 4 0 .1
+foe 4
+foe 4
+duel 40
+endure 5 0 .1
+foe 5
+foe 5
+duel 40
