@@ -1,0 +1,21 @@
+new
+hour 11
+god 3
+crag 0 1 16 35
+wait .6
+shot 00
+crag 1 1 16 35
+wait .6
+shot 01
+crag 2 1 16 35
+wait .6
+shot 02
+crag 3 1 16 35
+wait .6
+shot 03
+crag 4 1 16 35
+wait .6
+shot 04
+crag 5 1 16 35
+wait .6
+shot 05

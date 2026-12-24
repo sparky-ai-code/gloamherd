@@ -14,6 +14,7 @@ It needs Windows 10 or 11 and a graphics chip with OpenGL 4.3.
 | --- | --- |
 | W A S D, Shift, Space | Walk, run or swim fast, jump or swim up |
 | Ctrl | Dive |
+| W into rock | Climb, as long as your stamina lasts |
 | Left mouse | Blow out what the chosen slot holds, or shoot sparks |
 | Right mouse | Suck things into the bag |
 | E | Use, open, chop, mine, hammer |
@@ -36,7 +37,7 @@ While you play a world that friends can join, it shows up by itself under **Join
 - 82 creatures with their own food, behaviour and gift. 28 of them only exist by combining two others.
 - 24 lands with their own weather, dangers and boss. Ten make up the first island, and thirteen more lie in a ring around it, across the sea: coral, candy, savanna, jungle, bones, dragon fire, fallen stars, northern lights, pumpkins, clockwork, autumn, bamboo and salt mirrors. The last one opens when every other boss is beaten.
 - 18 of the lands are locked. A keeper stands on the road into each, and mist lies along the border until you beat it. Every land also has a treasure grove that only opens for whoever beats the boss of that land.
-- Every land has its own ground, trees and a great landmark to climb.
+- Every land has its own ground, trees and a great landmark to climb. Any cliff or boulder can be climbed.
 - A sea to dive in, with coral, kelp, wrecks and treasure. Ten creatures live down there. They need a water pen with its own upgrades, and food from the sea floor.
 - Deep caves under the sea, three of them with a boss inside. Mind your air: you can drown.
 - Three boats to build at the workbench. Friends can ride along.

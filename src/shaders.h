@@ -115,11 +115,19 @@ void main(){
     dirt=mix(dirt,vec3(.150,.098,.060)*(dot(dirt,vec3(.4))/.085*.5+.5),.55); vec3 c=mix(dirt*.95,dirt*.75+vec3(.060,.055,.052),smoothstep(.42,.6,t.r)); c*=.66+t.a*.45+t.r*.25;
     alb=mix(alb,c,m); g=mix(g,(t.gb*2.-1.)*1.0,m); em*=1.-m; }
   N=bump(g,N,1.);
-  float st=smoothstep(.86,.72,N0.y+(mid-.5)*.12); st*=1.-smoothstep(.5,.9,sand)*.7;
-  if(st>.01){ int top=id[0]; float tw=w[0]; for(int j=1;j<n;j++) if(w[j]>tw) tw=w[j],top=id[j]; vec4 W=uWall[top], BA=uBand[top];
-    vec4 rx=textureGrad(tGround,vec3(vP.zy*W.y,W.x),dFdx(vP.zy)*W.y,dFdy(vP.zy)*W.y), rz=textureGrad(tGround,vec3(vP.xy*W.y,W.x),dFdx(vP.xy)*W.y,dFdy(vP.xy)*W.y); float k=smoothstep(.3,.7,abs(N0.x)/(abs(N0.x)+abs(N0.z)+.001)); vec4 t=mix(rz,rx,k);
-    vec3 RN=normalize(N0+mix(vec3(t.g*2.-1.,t.b*2.-1.,0.),vec3(0.,t.b*2.-1.,t.g*2.-1.),k)*.9);
-    float bs=fract(vP.y/W.z+(mid-.5)*.5+macro*.6); vec3 rk=mix(rock,BA.rgb,BA.w*smoothstep(.42,.50,bs)*smoothstep(1.,.92,bs)); vec3 rc=rk*(.42+t.r*.75)*(.75+t.a*.4); if(W.x>14.5) rc=mix(rc,.5+.5*cos(6.283*(t.a*9.+vec3(0.,.33,.67))),step(.80,t.a)*.8); if(crk>.5) em+=hot/crk*.93*smoothstep(.12,.02,t.r)*st*smoothstep(.45,.6,macro);
+  float st=smoothstep(.86,.72,N0.y+(mid-.5)*.12); st*=1.-smoothstep(.5,.9,sand)*.7*smoothstep(.52,.74,N0.y); // sand lies on slopes, not on walls
+  vec3 PX=dFdx(vP), PY=dFdy(vP); if(st>.01){ int top=id[0]; float tw=w[0]; for(int j=1;j<n;j++) if(w[j]>tw) tw=w[j],top=id[j]; vec4 W=uWall[top], BA=uBand[top];
+    float k=smoothstep(.3,.7,abs(N0.x)/(abs(N0.x)+abs(N0.z)+.001)); // only the side that shows is read, and the fine grain only up close
+    #define WALL(s_,o_,l_) (k<.01?textureGrad(tGround,vec3(vP.xy*(s_)+(o_),l_),PX.xy*(s_),PY.xy*(s_)):k>.99?textureGrad(tGround,vec3(vP.zy*(s_)+(o_),l_),PX.zy*(s_),PY.zy*(s_)):mix(textureGrad(tGround,vec3(vP.xy*(s_)+(o_),l_),PX.xy*(s_),PY.xy*(s_)),textureGrad(tGround,vec3(vP.zy*(s_)+(o_),l_),PX.zy*(s_),PY.zy*(s_)),k))
+    vec4 t=WALL(W.y,0.,W.x);
+    // Rock at three sizes: great blocks, the cracks between, and grain up close. Then stains where water ran down, light worn edges and dust on the ledges.
+    float comb=step(9.5,W.x)*step(W.x,10.5), dist=distance(vP,uCam.xyz), near_=smoothstep(60.,14.,dist);
+    vec4 tb=WALL(W.y*.23,.37,3.), tf=vec4(.5); if(near_>0.) tf=WALL(.62,0.,4.);
+    tb=mix(tb,vec4(.62,.5,.5,tb.a),comb*.9); vec2 nn=(t.gb*2.-1.)*.95+(tb.gb*2.-1.)*1.15+(tf.gb*2.-1.)*.75*near_; float hh=.44*t.r+.38*tb.r+.18*mix(.5,tf.r,near_);
+    vec3 RN=normalize(N0+mix(vec3(nn.x,nn.y,0.),vec3(0.,nn.y,nn.x),k));
+    float bs=fract(vP.y/W.z+(mid-.5)*.5+macro*.6); vec3 rk=mix(rock,BA.rgb,BA.w*smoothstep(.42,.50,bs)*smoothstep(1.,.92,bs)); float along=k>.5?vP.z:vP.x, run=texture(tNoise,vec2(along*.085,vP.y*.011)).r, run2=texture(tNoise,vec2(along*.31+.4,vP.y*.024)).g;
+    vec3 rc=rk*(.20+hh*1.45)*(.74+t.a*.26+tb.a*.26); rc*=mix(vec3(.90,.95,1.08),vec3(1.12,1.01,.86),tb.a); rc*=mix(1.,.62,smoothstep(.52,.74,run)*.8+smoothstep(.60,.80,run2)*.35);
+    rc+=rk*.42*smoothstep(.50,.66,hh)*smoothstep(-.05,.55,RN.y); rc*=mix(.34,1.,smoothstep(.02,.24,tb.r))*mix(.55,1.,smoothstep(.0,.20,t.r)); rc=mix(rc,alb*(.7+.5*tf.r),smoothstep(.34,.62,RN.y+(tb.a-.5)*.25)*smoothstep(.30,.52,hh)*.80); if(W.x>14.5) rc=mix(rc,.5+.5*cos(6.283*(t.a*9.+vec3(0.,.33,.67))),step(.80,t.a)*.8); if(crk>.5) em+=hot/crk*.93*smoothstep(.12,.02,t.r)*st*smoothstep(.45,.6,macro);
     rc=mix(rc,alb,smoothstep(.55,.95,RN.y)*.5); if(snow>0.) rc=mix(rc,sno/snow*1.05,snow*smoothstep(.42,.72,RN.y)*.85);
     alb=mix(alb,rc,st); N=normalize(mix(N,RN,st)); }
   float wet=smoothstep(.9,.0,vP.y)*step(vP.y,3.); alb*=mix(1.,.55,wet);
@@ -252,7 +260,8 @@ void main(){
   if(m==0){ if(dot(N,V)<0.&&ex>.5) N=normalize(N-2.*dot(N,V)*V*.5); tr=ex*.28; wrap=.25; float n=texture(tNoise,vL.xy*.9+vL.z*.7).g; alb*=.82+n*.36; }
   else if(m==1){ vec4 t=texture(tGround,vec3(vUV.x*2.,vUV.y*.5,6.)); alb*=.45+t.r*.95; vec3 T=normalize(cross(vec3(0,1,0),N)+1e-4); N=normalize(N+T*(t.g*2.-1.)*.9+vec3(0,1,0)*(t.b*2.-1.)*.35); float ms=smoothstep(.45,.75,N.y+texture(tNoise,vP.xz*.2+vP.y*.1).r*.35-.1); alb=mix(alb,uGrassB[0].rgb*.5,ms*.35*(1.-uIcon)*step(vX.z,50.)*uGrassA[0].w*0.); }
   else if(m==2){ vec4 t=texture(tLeaf,vUV); if(t.a<.42) discard; float hv=fract(vX.y*7.3); alb=vC.rgb*vTint*(.45+t.r*.85)*(.86+hv*.28); alb=mix(alb*vec3(.72,.80,.95),alb*vec3(1.12,1.06,.86),vAO); ao=vAO*(.45+t.g*.55); wrap=.45; tr=.34; }
-  else if(m==3){ vec3 q=vP*(ex>.5?.085:.24); if(uUseModel>.5||uIcon>.5) q=vL; vec3 w=pow(abs(N),vec3(4.)); w/=w.x+w.y+w.z; vec4 a=texture(tGround,vec3(q.zy,3.)),b=texture(tGround,vec3(q.xz,3.)),c=texture(tGround,vec3(q.xy,3.)); vec4 t=a*w.x+b*w.y+c*w.z; vec3 N1=N; N=triN(a,b,c,w,N,.85); alb*=(.36+t.r*.78)*(.78+t.a*.36); float ms=smoothstep(.55,.95,N1.y+(t.r-.5)*.5); vec2 uv=mapUV(vP.xz); vec4 gc=capTint(uv); if(uUseModel<.5&&uIcon<.5) alb=mix(alb,gc.rgb*(.5+t.r*.4),ms*mix(.75,1.,gc.a)); }
+  else if(m==3){ vec3 q=vP*(ex>.5?.085:.24); if(uUseModel>.5||uIcon>.5) q=vL; vec3 w=pow(abs(N),vec3(4.)); w/=w.x+w.y+w.z; vec4 a=texture(tGround,vec3(q.zy,3.)),b=texture(tGround,vec3(q.xz,3.)),c=texture(tGround,vec3(q.xy,3.)); vec4 t=a*w.x+b*w.y+c*w.z; vec3 N1=N; N=triN(a,b,c,w,N,.95); float gr=1.; if(uUseModel<.5&&uIcon<.5){ vec3 f=vP*.83; float nr=smoothstep(42.,8.,distance(vP,uCam.xyz)); vec4 big=texture(tGround,vec3((w.x>w.z?vP.zy:vP.xy)*(ex>.5?.031:.075)+.3,4.)); if(nr>.01){ vec4 a2=texture(tGround,vec3(f.zy,4.)),b2=texture(tGround,vec3(f.xz,4.)),c2=texture(tGround,vec3(f.xy,4.)); vec4 t2=a2*w.x+b2*w.y+c2*w.z; N=triN(a2,b2,c2,w,N,.55*nr); gr=mix(1.,.62+t2.r*.95,nr); } gr*=(.66+big.r*.72)*mix(1.,.72,smoothstep(.54,.76,texture(tNoise,vec2((w.x>w.z?vP.z:vP.x)*.10,vP.y*.015)).r)*(1.-w.y)); alb*=mix(vec3(.92,.96,1.06),vec3(1.10,1.01,.88),big.a); }
+    alb*=(.30+t.r*.90)*(.78+t.a*.36)*gr; float ms=smoothstep(.55,.95,N1.y+(t.r-.5)*.5); vec2 uv=mapUV(vP.xz); vec4 gc=capTint(uv); if(uUseModel<.5&&uIcon<.5) alb=mix(alb,gc.rgb*(.5+t.r*.4),ms*mix(.75,1.,gc.a)); }
   else if(m==4){ float pulse=.88+.12*sin(TIME*1.6+vX.y*30.+vL.x); float k=vC.a; vec3 g=vC.rgb*vTint; float warm=step(.95,vC.r)*step(vC.b,.35); em=g*g*k*(warm>.5&&uIcon<.5?mix(.35,3.0,NIGHT):2.2)*pulse; alb=g*.40; ao=1.; }
   else if(m==5){ float f=pow(1.-ndv,2.2); float band=.5+.5*sin(vL.y*7.+dot(N,vec3(4,2,3))*3.); vec3 g=vC.rgb*vTint; alb=g*(.34+.40*band); em=g*(vC.a*(.36+f*1.5)+.07*band)*(uIcon>.5?.9:1.); { float tw=pow(.5+.5*sin(TIME*2.3+vX.y*40.+vL.y*5.),14.); em+=vec3(.9,.9,1.)*tw*pow(ndv,8.)*.35*(1.-uIcon); } sp=.55; }
   else if(m==6||m==10){ // skin (6) or body with a face (10)

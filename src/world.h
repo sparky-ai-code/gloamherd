@@ -46,10 +46,10 @@ struct World {
         for (int j = cz - 1; j <= cz + 1; j++) for (int i = cx - 1; i <= cx + 1; i++) if (i >= 0 && j >= 0 && i < nb && j < nb)
             for (int k : buckets[size_t(j * nb + i)]) f(col[k]);
     }
-    std::vector<Solid> solids; enum { ON_GROUND, ON_THING, ON_LEDGE }; struct Stand { float y; int on = ON_GROUND; LedgeKind kind = L_FIRM; }; Stand stand(vec3& p, vec3 old, float t, bool ground) const; float solidTop(const Solid& s, float x, float z) const; // solids.cpp
+    std::vector<Solid> solids; enum { ON_GROUND, ON_THING, ON_LEDGE }; struct Stand { float y; int on = ON_GROUND; LedgeKind kind = L_FIRM; vec3 to; /* towards the rock that is in the way, if there is one */ }; Stand stand(vec3& p, vec3 old, float t, bool ground) const; float solidTop(const Solid& s, float x, float z) const; // solids.cpp
     template <class F> void nearSolids(float x, float z, F f) const { const int cx = int((x + half) / 16), cz = int((z + half) / 16); if (cx >= 0 && cz >= 0 && cx < nb && cz < nb) for (int k : solidAt[size_t(cz * nb + cx)]) f(solids[size_t(k)], k); }
     template <class F> void nearLedges(float x, float z, F f) const { const int cx = int((x + half) / 16), cz = int((z + half) / 16); if (cx >= 0 && cz >= 0 && cx < nb && cz < nb) for (int k : ledgeAt[size_t(cz * nb + cx)]) f(ledges[size_t(k)], k); }
-    bool inClimb(float x, float z, float pad = 0) const { for (auto& c : climb) if (c.r > 0 && hypotf(x - c.c.x, z - c.c.z) < c.r + pad) return true; return false; }
+    bool climbable(int mesh) const; /* rocks, but not trees or the great landmarks */ bool inClimb(float x, float z, float pad = 0) const { for (auto& c : climb) if (c.r > 0 && hypotf(x - c.c.x, z - c.c.z) < c.r + pad) return true; return false; }
     bool inField(float x, float z, float pad = 0) const { for (auto& f : field) if (f.has(x, z, pad)) return true; return false; }
     bool inYard(float x, float z, float pad = 0) const { return fabsf(x) < 62 + pad && fabsf(z) < 40 + pad; }
   private:

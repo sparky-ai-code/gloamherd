@@ -1,0 +1,16 @@
+# Jump at the cliffs and rocks of six lands, walk along them and climb them
+new
+hour 11
+god 9
+scramble 0
+scramble 0 rocks
+scramble 1
+scramble 1 rocks
+scramble 2
+scramble 2 rocks
+scramble 3
+scramble 3 rocks
+scramble 4
+scramble 4 rocks
+scramble 5
+scramble 5 rocks

@@ -1,0 +1,5 @@
+new
+hour 11
+panel 11
+wait .5
+shot help
